@@ -1,0 +1,597 @@
+let audioCtx: AudioContext | null = null;
+let activeSourceNode: AudioBufferSourceNode | null = null;
+let activePlayId = 0;
+let chromeKeepAliveTimer: number | null = null;
+let speechSafetyTimer: number | null = null;
+let serverTtsCooldownUntil = 0;
+
+// In-memory decoded AudioBuffer cache for instant zero-latency replay
+const decodedBufferCache = new Map<string, AudioBuffer>();
+const inFlightFetches = new Map<string, Promise<ArrayBuffer | null>>();
+
+// Cache detected English voices from Web Speech API
+let cachedEnglishVoices: SpeechSynthesisVoice[] = [];
+let preferredVoiceName: string | null = null;
+let voicesInitialized = false;
+
+const NOVELTY_VOICE_PATTERN =
+  /albert|bad news|bahh|bells|boing|bubbles|cellos|eddy|flo|good news|grandma|grandpa|jester|organ|ralph|reed|rocko|sandy|shelley|superstar|trinoids|whisper|wobble|zarvox|fred|junior|kathy|deranged|hysterical|pipe organ|princess|espeak/i;
+
+const PREFERRED_VOICE_PATTERNS = [
+  /microsoft aria.*natural|microsoft jenny.*natural|microsoft ana.*natural/i,
+  /google us english/i,
+  /samantha.*enhanced|ava.*enhanced|allison.*enhanced|zoe.*enhanced/i,
+  /^samantha\b|^ava\b|^allison\b|^nicky\b|^zoe\b/i,
+  /aria|jenny|ana|michelle|emma|joanna|ivy|siri/i,
+  /google uk english female|karen|moira|tessa|serena|martha|kate/i,
+];
+
+function scoreEnglishVoice(v: SpeechSynthesisVoice): number {
+  const lang = (v.lang || '').toLowerCase();
+  if (!lang.startsWith('en')) return -1000;
+  if (NOVELTY_VOICE_PATTERN.test(v.name)) return -500;
+
+  let score = 0;
+  if (lang === 'en-us' || lang === 'en_us') score += 60;
+  else if (lang === 'en-gb' || lang === 'en-ca' || lang === 'en-au') score += 35;
+  else score += 15;
+
+  for (let i = 0; i < PREFERRED_VOICE_PATTERNS.length; i++) {
+    if (PREFERRED_VOICE_PATTERNS[i].test(v.name)) {
+      score += 200 - i * 25;
+      break;
+    }
+  }
+
+  if (/natural|neural|online|enhanced|premium/i.test(v.name)) score += 45;
+  if (v.localService === false && /google|microsoft/i.test(v.name)) score += 20;
+
+  return score;
+}
+
+function refreshEnglishVoices(): SpeechSynthesisVoice[] {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return [];
+  const all = window.speechSynthesis.getVoices();
+  if (!all || all.length === 0) return cachedEnglishVoices;
+
+  const english = all
+    .filter((v) => (v.lang || '').toLowerCase().startsWith('en'))
+    .filter((v) => !NOVELTY_VOICE_PATTERN.test(v.name))
+    .sort((a, b) => scoreEnglishVoice(b) - scoreEnglishVoice(a));
+
+  cachedEnglishVoices =
+    english.length > 0
+      ? english
+      : all.filter((v) => (v.lang || '').toLowerCase().startsWith('en'));
+
+  return cachedEnglishVoices;
+}
+
+function initSpeechVoices() {
+  if (voicesInitialized || typeof window === 'undefined') return;
+  voicesInitialized = true;
+  if ('speechSynthesis' in window) {
+    refreshEnglishVoices();
+    try {
+      window.speechSynthesis.addEventListener('voiceschanged', () => {
+        refreshEnglishVoices();
+      });
+    } catch {
+      window.speechSynthesis.onvoiceschanged = () => {
+        refreshEnglishVoices();
+      };
+    }
+  }
+  // Global passive unlock so the very first tap anywhere unlocks Web Audio permanently
+  const handleGesture = () => {
+    unlockAudio();
+  };
+  window.addEventListener('pointerdown', handleGesture, { passive: true });
+  window.addEventListener('keydown', handleGesture, { passive: true });
+}
+
+initSpeechVoices();
+
+export function getAvailableEnglishVoices(): SpeechSynthesisVoice[] {
+  return refreshEnglishVoices();
+}
+
+export function setPreferredEnglishVoice(voiceName: string | null) {
+  preferredVoiceName = voiceName;
+}
+
+export function getPreferredEnglishVoiceName(): string | null {
+  const list = refreshEnglishVoices();
+  if (preferredVoiceName && list.some((v) => v.name === preferredVoiceName)) {
+    return preferredVoiceName;
+  }
+  return list[0]?.name ?? null;
+}
+
+async function waitForEnglishVoice(): Promise<SpeechSynthesisVoice | null> {
+  let list = refreshEnglishVoices();
+  if (list.length === 0 && typeof window !== 'undefined' && 'speechSynthesis' in window) {
+    // Give Chrome/Safari up to 350ms to populate voices asynchronously
+    await new Promise<void>((resolve) => {
+      let settled = false;
+      const done = () => {
+        if (settled) return;
+        settled = true;
+        resolve();
+      };
+      const timer = window.setTimeout(done, 350);
+      const check = () => {
+        if (refreshEnglishVoices().length > 0) {
+          window.clearTimeout(timer);
+          done();
+        }
+      };
+      window.speechSynthesis.addEventListener('voiceschanged', check, { once: true });
+    });
+    list = refreshEnglishVoices();
+  }
+  if (list.length === 0) return null;
+  if (preferredVoiceName) {
+    const picked = list.find((v) => v.name === preferredVoiceName);
+    if (picked) return picked;
+  }
+  return list[0];
+}
+
+function getAudioContext(): AudioContext | null {
+  if (typeof window === 'undefined') return null;
+  const Ctx =
+    window.AudioContext ||
+    (window as unknown as { webkitAudioContext?: typeof AudioContext })
+      .webkitAudioContext;
+  if (!Ctx) return null;
+  if (!audioCtx) {
+    audioCtx = new Ctx();
+  }
+  return audioCtx;
+}
+
+/**
+ * Call synchronously inside any user click/tap handler so AudioContext is permanently
+ * unlocked for both sound effects and decoded WAV voice narration (no race with stopSpeaking).
+ */
+export function unlockAudio() {
+  initSpeechVoices();
+  const ctx = getAudioContext();
+  if (ctx && ctx.state === 'suspended') {
+    ctx.resume().catch(() => {});
+  }
+}
+
+export function normalizeSpeechText(input: string): string {
+  return input
+    .replace(/\bi-Ready\b/gi, 'eye ready')
+    .replace(/(\d+)\s*×\s*(\d+)/g, '$1 times $2')
+    .replace(/×/g, ' times ')
+    .replace(/÷/g, ' divided by ')
+    .replace(/−/g, ' minus ')
+    .replace(/→/g, ', so ')
+    .replace(/(\d+)\s*°\s*F\b/gi, '$1 degrees Fahrenheit')
+    .replace(/(\d+)\s*°/g, '$1 degrees')
+    .replace(/(\d+)\s*¢/g, '$1 cents')
+    .replace(/\+(\d+)/g, 'plus $1')
+    .replace(/\s*=\s*\?/g, ' equals question mark')
+    .replace(/(\d+)\s*=\s*(\d+)/g, '$1 equals $2')
+    .replace(/—/g, ', ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function splitIntoSpeechChunks(text: string): string[] {
+  const clean = normalizeSpeechText(text);
+  if (!clean) return [];
+  // Split at sentence boundaries while keeping chunks friendly for Chrome speechSynthesis
+  const rawSentences = clean.match(/[^.!?]+[.!?]*/g) ?? [clean];
+  const chunks: string[] = [];
+  for (const s of rawSentences) {
+    const trimmed = s.trim();
+    if (!trimmed) continue;
+    if (trimmed.length <= 130) {
+      chunks.push(trimmed);
+    } else {
+      // Split long sentences on commas if needed
+      const parts = trimmed.split(/,\s+/);
+      let buf = '';
+      for (const part of parts) {
+        if (!buf) {
+          buf = part;
+        } else if (buf.length + part.length + 2 <= 125) {
+          buf = `${buf}, ${part}`;
+        } else {
+          chunks.push(buf);
+          buf = part;
+        }
+      }
+      if (buf) chunks.push(buf);
+    }
+  }
+  return chunks;
+}
+
+function estimateSpeechSeconds(text: string): number {
+  const words = text.trim().split(/\s+/).filter(Boolean).length;
+  return Math.max(2.2, Math.round((words / 2.35) * 10) / 10);
+}
+
+function playTone(
+  freq: number,
+  duration: number,
+  startOffset = 0,
+  volume = 0.08,
+  type: OscillatorType = 'sine',
+) {
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  if (ctx.state === 'suspended') {
+    ctx.resume().catch(() => {});
+  }
+  const now = ctx.currentTime + startOffset;
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, now);
+  gain.gain.setValueAtTime(0.001, now);
+  gain.gain.exponentialRampToValueAtTime(volume, now + 0.015);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+  osc.start(now);
+  osc.stop(now + duration + 0.02);
+}
+
+export function playSelectSound(enabled: boolean) {
+  if (!enabled) return;
+  playTone(520, 0.08, 0, 0.05, 'triangle');
+}
+
+export function playCorrectSound(enabled: boolean) {
+  if (!enabled) return;
+  playTone(523.25, 0.16, 0, 0.08, 'sine');
+  playTone(659.25, 0.18, 0.08, 0.08, 'sine');
+  playTone(783.99, 0.22, 0.16, 0.08, 'sine');
+  playTone(1046.5, 0.34, 0.24, 0.07, 'triangle');
+}
+
+export function playTryAgainSound(enabled: boolean) {
+  if (!enabled) return;
+  playTone(330, 0.14, 0, 0.06, 'sine');
+  playTone(293.66, 0.2, 0.11, 0.05, 'sine');
+}
+
+export function playVictorySound(enabled: boolean) {
+  if (!enabled) return;
+  const notes = [523.25, 659.25, 783.99, 987.77, 1046.5];
+  notes.forEach((n, idx) => {
+    playTone(n, 0.28, idx * 0.09, 0.08, 'triangle');
+  });
+}
+
+export function playSceneChime(enabled: boolean) {
+  if (!enabled) return;
+  playTone(440, 0.12, 0, 0.035, 'sine');
+  playTone(659.25, 0.16, 0.07, 0.035, 'sine');
+}
+
+function clearSpeechTimers() {
+  if (chromeKeepAliveTimer !== null) {
+    window.clearInterval(chromeKeepAliveTimer);
+    chromeKeepAliveTimer = null;
+  }
+  if (speechSafetyTimer !== null) {
+    window.clearTimeout(speechSafetyTimer);
+    speechSafetyTimer = null;
+  }
+}
+
+export function stopSpeaking() {
+  activePlayId += 1;
+  clearSpeechTimers();
+
+  if (activeSourceNode) {
+    try {
+      activeSourceNode.onended = null;
+      activeSourceNode.stop();
+      activeSourceNode.disconnect();
+    } catch {
+      // Ignore already stopped source
+    }
+    activeSourceNode = null;
+  }
+
+  if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+    try {
+      if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+        window.speechSynthesis.cancel();
+      }
+    } catch {
+      // Ignore cancellation errors
+    }
+  }
+}
+
+export function isServerTtsAvailable(): boolean {
+  return Date.now() >= serverTtsCooldownUntil;
+}
+
+async function fetchTtsArrayBuffer(
+  text: string,
+  voice = 'Zephyr',
+): Promise<ArrayBuffer | null> {
+  if (!isServerTtsAvailable()) return null;
+
+  const clean = normalizeSpeechText(text);
+  const key = `${voice}::${clean}`;
+  if (decodedBufferCache.has(key)) return null; // Already decoded in decodedBufferCache
+
+  const existing = inFlightFetches.get(key);
+  if (existing) return existing;
+
+  const promise = (async () => {
+    try {
+      const res = await fetch('/api/tts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: clean, voice }),
+      });
+
+      if (res.status === 429 || res.status === 503) {
+        // Server daily quota reached — stop stalling on server TTS for 10 minutes
+        serverTtsCooldownUntil = Date.now() + 10 * 60 * 1000;
+        return null;
+      }
+
+      if (!res.ok) return null;
+      const arrayBuffer = await res.arrayBuffer();
+      if (!arrayBuffer || arrayBuffer.byteLength < 100) return null;
+      return arrayBuffer;
+    } catch {
+      return null;
+    } finally {
+      inFlightFetches.delete(key);
+    }
+  })();
+
+  inFlightFetches.set(key, promise);
+  return promise;
+}
+
+async function getDecodedTtsBuffer(
+  text: string,
+  voice = 'Zephyr',
+): Promise<AudioBuffer | null> {
+  const clean = normalizeSpeechText(text);
+  const key = `${voice}::${clean}`;
+  const cached = decodedBufferCache.get(key);
+  if (cached) return cached;
+
+  const ctx = getAudioContext();
+  if (!ctx) return null;
+
+  const raw = await fetchTtsArrayBuffer(clean, voice);
+  if (!raw) return null;
+
+  try {
+    // Slice before decodeAudioData so the buffer can never be detached across callers
+    const decoded = await ctx.decodeAudioData(raw.slice(0));
+    decodedBufferCache.set(key, decoded);
+    return decoded;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Gently pre-fetches a single upcoming narration clip ONLY when server TTS has quota available.
+ */
+export function prefetchNarration(text: string, voice = 'Zephyr') {
+  if (!text.trim() || !isServerTtsAvailable()) return;
+  void getDecodedTtsBuffer(text, voice);
+}
+
+/**
+ * High-reliability, strictly English Web Speech fallback (sentence-chunked,
+ * Chrome 15s keep-alive, zero Chinese/novelty voices, exact safety completion).
+ */
+async function speakWithEnglishVoiceEngine(
+  text: string,
+  playId: number,
+  rate: number,
+  cb: SpeakCallbacks,
+) {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+    cb.onStart?.(estimateSpeechSeconds(text));
+    cb.onEnd?.();
+    return;
+  }
+
+  const chunks = splitIntoSpeechChunks(text);
+  if (chunks.length === 0) {
+    cb.onEnd?.();
+    return;
+  }
+
+  const englishVoice = await waitForEnglishVoice();
+  if (playId !== activePlayId) return;
+
+  const synth = window.speechSynthesis;
+  const estDuration = estimateSpeechSeconds(text);
+  let startedNotified = false;
+  let finishedNotified = false;
+
+  const finishOnce = () => {
+    if (finishedNotified || playId !== activePlayId) return;
+    finishedNotified = true;
+    clearSpeechTimers();
+    cb.onEnd?.();
+  };
+
+  // Chrome desktop keep-alive prevents speechSynthesis from freezing on longer clips
+  clearSpeechTimers();
+  chromeKeepAliveTimer = window.setInterval(() => {
+    if (playId !== activePlayId) {
+      clearSpeechTimers();
+      return;
+    }
+    if (synth.speaking && !synth.paused) {
+      try {
+        synth.pause();
+        synth.resume();
+      } catch {
+        // Ignore resume errors
+      }
+    }
+  }, 8500);
+
+  // Generous safety timeout so the video timeline can NEVER hang even if a browser drops onend
+  speechSafetyTimer = window.setTimeout(
+    () => finishOnce(),
+    Math.max(8000, (estDuration + 5) * 1000),
+  );
+
+  const speakChunk = (idx: number) => {
+    if (playId !== activePlayId) return;
+    if (idx >= chunks.length) {
+      finishOnce();
+      return;
+    }
+
+    const utterance = new SpeechSynthesisUtterance(chunks[idx]);
+    utterance.lang = englishVoice?.lang || 'en-US';
+    utterance.rate = Math.max(0.88, Math.min(1.05, rate));
+    utterance.pitch = 1.0; // Keep pitch 1.0 so neural voices stay warm and undistorted
+    utterance.volume = 1.0;
+    if (englishVoice) {
+      utterance.voice = englishVoice;
+    }
+
+    utterance.onstart = () => {
+      if (playId !== activePlayId) return;
+      if (!startedNotified) {
+        startedNotified = true;
+        cb.onStart?.(estDuration);
+      }
+    };
+
+    utterance.onend = () => {
+      if (playId !== activePlayId) return;
+      speakChunk(idx + 1);
+    };
+
+    utterance.onerror = (ev) => {
+      if (playId !== activePlayId) return;
+      // Ignore intentional cancellation; advance on transient chunk error
+      if (ev.error === 'canceled' || ev.error === 'interrupted') return;
+      if (ev.error === 'not-allowed') {
+        clearSpeechTimers();
+        cb.onAutoplayBlocked?.();
+        return;
+      }
+      speakChunk(idx + 1);
+    };
+
+    try {
+      synth.speak(utterance);
+    } catch {
+      finishOnce();
+    }
+  };
+
+  // Notify start promptly if a browser doesn't fire onstart immediately
+  window.setTimeout(() => {
+    if (playId === activePlayId && !startedNotified && !finishedNotified) {
+      startedNotified = true;
+      cb.onStart?.(estDuration);
+    }
+  }, 250);
+
+  speakChunk(0);
+}
+
+export interface SpeakCallbacks {
+  onStart?: (durationSec?: number) => void;
+  onEnd?: () => void;
+  onAutoplayBlocked?: () => void;
+}
+
+/**
+ * Primary voice narration:
+ * 1. Uses Gemini TTS studio WAV via Web Audio API (AudioContext) when available/cached,
+ *    giving exact audio duration and zero autoplay dropouts after first tap.
+ * 2. Automatically switches to the strictly-English, sentence-chunked Web Speech Engine
+ *    if Gemini TTS quota is reached or unavailable—never falling back to a non-English voice.
+ */
+export async function speakNarration(
+  text: string,
+  _lang: 'en' | 'zh' = 'en',
+  rate = 0.96,
+  callbacks?: (() => void) | SpeakCallbacks,
+) {
+  const cb: SpeakCallbacks =
+    typeof callbacks === 'function' ? { onEnd: callbacks } : callbacks ?? {};
+
+  stopSpeaking();
+  const playId = activePlayId;
+
+  const clean = normalizeSpeechText(text);
+  if (!clean) {
+    cb.onEnd?.();
+    return;
+  }
+
+  // Try Gemini studio WAV first if cached or quota is available
+  const decoded = await getDecodedTtsBuffer(clean, 'Zephyr');
+  if (playId !== activePlayId) return;
+
+  if (decoded) {
+    const ctx = getAudioContext();
+    if (ctx) {
+      if (ctx.state === 'suspended') {
+        try {
+          await ctx.resume();
+        } catch {
+          // Will check state below
+        }
+      }
+      if (playId !== activePlayId) return;
+
+      if (ctx.state !== 'running') {
+        cb.onAutoplayBlocked?.();
+        return;
+      }
+
+      const source = ctx.createBufferSource();
+      source.buffer = decoded;
+      source.connect(ctx.destination);
+      activeSourceNode = source;
+
+      source.onended = () => {
+        if (activeSourceNode === source) {
+          activeSourceNode = null;
+        }
+        if (playId === activePlayId) {
+          cb.onEnd?.();
+        }
+      };
+
+      source.start(0);
+      cb.onStart?.(decoded.duration);
+      return;
+    }
+  }
+
+  // Seamless, zero-stall natural English Speech Engine fallback
+  await speakWithEnglishVoiceEngine(clean, playId, rate, cb);
+}
+
+export function speakText(
+  text: string,
+  callbacks?: SpeakCallbacks,
+) {
+  unlockAudio();
+  void speakNarration(text, 'en', 0.96, callbacks);
+}

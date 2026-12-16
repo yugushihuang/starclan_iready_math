@@ -1,0 +1,6 @@
+{
+  "name": "StarClan Math",
+  "description": "A Warrior Cats themed i-Ready Math sprint trainer for young learners to rapidly master equations, multiplication patterns, two-step word problems, remainders, and whole-number fractions.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
