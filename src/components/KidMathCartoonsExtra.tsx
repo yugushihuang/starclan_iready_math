@@ -60,14 +60,14 @@ function RoundingHill({
           </text>
         </motion.g>
       </svg>
-      {/* Flamepaw rolling right alongside the number ball! */}
+      {/* Brightheart rolling right alongside the number ball! */}
       <motion.div
         initial={{ x: rollsLeft ? -40 : 40, y: -32 }}
         animate={{ x: rollsLeft ? -115 : 115, y: -14 }}
         transition={{ delay: 0.7, duration: 1.2, type: 'spring', bounce: 0.35 }}
         className="-mt-8 pointer-events-none"
       >
-        <HoppingCatBadge catId="flamepaw" size="sm" />
+        <HoppingCatBadge catId="brightheart" size="sm" />
       </motion.div>
     </div>
   );
@@ -250,14 +250,14 @@ export function CartoonFractionAdvanced({ sceneIdx }: { sceneIdx: number }) {
             1/8 lives between 0 and 1 — take just 1 tiny hop!
           </div>
           <div className="w-full p-5 pt-7 rounded-2xl bg-[#EFF6FF] border-2 border-[#93C5FD] relative">
-            {/* Silvermist hopping from 0 to 1/8! */}
+            {/* Silverstream hopping from 0 to 1/8! */}
             <motion.div
               initial={{ left: '5%', top: '8px' }}
               animate={{ left: ['5%', '11%', '16.5%'], top: ['8px', '-8px', '4px'] }}
               transition={{ duration: 0.85, ease: 'easeInOut' }}
               className="absolute -translate-x-1/2 pointer-events-none z-10"
             >
-              <HoppingCatBadge catId="silvermist" size="sm" />
+              <HoppingCatBadge catId="silverstream" size="sm" />
             </motion.div>
             <svg viewBox="0 0 400 84" className="w-full h-20 overflow-visible">
               <line x1="20" y1="44" x2="380" y2="44" stroke="#1E293B" strokeWidth="3" />

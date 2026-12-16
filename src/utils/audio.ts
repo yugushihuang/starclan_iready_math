@@ -82,7 +82,6 @@ function initSpeechVoices() {
       };
     }
   }
-  // Global passive unlock so the very first tap anywhere unlocks Web Audio permanently
   const handleGesture = () => {
     unlockAudio();
   };
@@ -111,7 +110,6 @@ export function getPreferredEnglishVoiceName(): string | null {
 async function waitForEnglishVoice(): Promise<SpeechSynthesisVoice | null> {
   let list = refreshEnglishVoices();
   if (list.length === 0 && typeof window !== 'undefined' && 'speechSynthesis' in window) {
-    // Give Chrome/Safari up to 350ms to populate voices asynchronously
     await new Promise<void>((resolve) => {
       let settled = false;
       const done = () => {
@@ -151,10 +149,6 @@ function getAudioContext(): AudioContext | null {
   return audioCtx;
 }
 
-/**
- * Call synchronously inside any user click/tap handler so AudioContext is permanently
- * unlocked for both sound effects and decoded WAV voice narration (no race with stopSpeaking).
- */
 export function unlockAudio() {
   initSpeechVoices();
   const ctx = getAudioContext();
@@ -185,37 +179,30 @@ export function normalizeSpeechText(input: string): string {
 function splitIntoSpeechChunks(text: string): string[] {
   const clean = normalizeSpeechText(text);
   if (!clean) return [];
-  // Split at sentence boundaries while keeping chunks friendly for Chrome speechSynthesis
+  // Keep whole short/medium narrations intact for natural cadence; only split if long
+  if (clean.length <= 240) return [clean];
   const rawSentences = clean.match(/[^.!?]+[.!?]*/g) ?? [clean];
   const chunks: string[] = [];
+  let buf = '';
   for (const s of rawSentences) {
     const trimmed = s.trim();
     if (!trimmed) continue;
-    if (trimmed.length <= 130) {
-      chunks.push(trimmed);
+    if (!buf) {
+      buf = trimmed;
+    } else if (buf.length + trimmed.length + 1 <= 220) {
+      buf = `${buf} ${trimmed}`;
     } else {
-      // Split long sentences on commas if needed
-      const parts = trimmed.split(/,\s+/);
-      let buf = '';
-      for (const part of parts) {
-        if (!buf) {
-          buf = part;
-        } else if (buf.length + part.length + 2 <= 125) {
-          buf = `${buf}, ${part}`;
-        } else {
-          chunks.push(buf);
-          buf = part;
-        }
-      }
-      if (buf) chunks.push(buf);
+      chunks.push(buf);
+      buf = trimmed;
     }
   }
+  if (buf) chunks.push(buf);
   return chunks;
 }
 
 function estimateSpeechSeconds(text: string): number {
   const words = text.trim().split(/\s+/).filter(Boolean).length;
-  return Math.max(2.2, Math.round((words / 2.35) * 10) / 10);
+  return Math.max(2.2, Math.round((words / 2.4) * 10) / 10);
 }
 
 function playTone(
@@ -318,15 +305,22 @@ export function isServerTtsAvailable(): boolean {
   return Date.now() >= serverTtsCooldownUntil;
 }
 
+export interface TtsVoiceOptions {
+  catId?: string;
+  mode?: 'cartoon' | 'question';
+}
+
 async function fetchTtsArrayBuffer(
   text: string,
-  voice = 'Zephyr',
+  options: TtsVoiceOptions = {},
 ): Promise<ArrayBuffer | null> {
   if (!isServerTtsAvailable()) return null;
 
   const clean = normalizeSpeechText(text);
-  const key = `${voice}::${clean}`;
-  if (decodedBufferCache.has(key)) return null; // Already decoded in decodedBufferCache
+  const catId = options.catId ?? '';
+  const mode = options.mode ?? 'question';
+  const key = `${mode}::${catId}::${clean}`;
+  if (decodedBufferCache.has(key)) return null;
 
   const existing = inFlightFetches.get(key);
   if (existing) return existing;
@@ -336,11 +330,10 @@ async function fetchTtsArrayBuffer(
       const res = await fetch('/api/tts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: clean, voice }),
+        body: JSON.stringify({ text: clean, catId, mode }),
       });
 
       if (res.status === 429 || res.status === 503) {
-        // Server daily quota reached — stop stalling on server TTS for 10 minutes
         serverTtsCooldownUntil = Date.now() + 10 * 60 * 1000;
         return null;
       }
@@ -362,21 +355,22 @@ async function fetchTtsArrayBuffer(
 
 async function getDecodedTtsBuffer(
   text: string,
-  voice = 'Zephyr',
+  options: TtsVoiceOptions = {},
 ): Promise<AudioBuffer | null> {
   const clean = normalizeSpeechText(text);
-  const key = `${voice}::${clean}`;
+  const catId = options.catId ?? '';
+  const mode = options.mode ?? 'question';
+  const key = `${mode}::${catId}::${clean}`;
   const cached = decodedBufferCache.get(key);
   if (cached) return cached;
 
   const ctx = getAudioContext();
   if (!ctx) return null;
 
-  const raw = await fetchTtsArrayBuffer(clean, voice);
+  const raw = await fetchTtsArrayBuffer(clean, options);
   if (!raw) return null;
 
   try {
-    // Slice before decodeAudioData so the buffer can never be detached across callers
     const decoded = await ctx.decodeAudioData(raw.slice(0));
     decodedBufferCache.set(key, decoded);
     return decoded;
@@ -385,18 +379,11 @@ async function getDecodedTtsBuffer(
   }
 }
 
-/**
- * Gently pre-fetches a single upcoming narration clip ONLY when server TTS has quota available.
- */
-export function prefetchNarration(text: string, voice = 'Zephyr') {
+export function prefetchNarration(text: string, options: TtsVoiceOptions = {}) {
   if (!text.trim() || !isServerTtsAvailable()) return;
-  void getDecodedTtsBuffer(text, voice);
+  void getDecodedTtsBuffer(text, options);
 }
 
-/**
- * High-reliability, strictly English Web Speech fallback (sentence-chunked,
- * Chrome 15s keep-alive, zero Chinese/novelty voices, exact safety completion).
- */
 async function speakWithEnglishVoiceEngine(
   text: string,
   playId: number,
@@ -430,7 +417,6 @@ async function speakWithEnglishVoiceEngine(
     cb.onEnd?.();
   };
 
-  // Chrome desktop keep-alive prevents speechSynthesis from freezing on longer clips
   clearSpeechTimers();
   chromeKeepAliveTimer = window.setInterval(() => {
     if (playId !== activePlayId) {
@@ -447,7 +433,6 @@ async function speakWithEnglishVoiceEngine(
     }
   }, 8500);
 
-  // Generous safety timeout so the video timeline can NEVER hang even if a browser drops onend
   speechSafetyTimer = window.setTimeout(
     () => finishOnce(),
     Math.max(8000, (estDuration + 5) * 1000),
@@ -462,8 +447,8 @@ async function speakWithEnglishVoiceEngine(
 
     const utterance = new SpeechSynthesisUtterance(chunks[idx]);
     utterance.lang = englishVoice?.lang || 'en-US';
-    utterance.rate = Math.max(0.88, Math.min(1.05, rate));
-    utterance.pitch = 1.0; // Keep pitch 1.0 so neural voices stay warm and undistorted
+    utterance.rate = Math.max(0.92, Math.min(1.04, rate));
+    utterance.pitch = 1.0;
     utterance.volume = 1.0;
     if (englishVoice) {
       utterance.voice = englishVoice;
@@ -484,7 +469,6 @@ async function speakWithEnglishVoiceEngine(
 
     utterance.onerror = (ev) => {
       if (playId !== activePlayId) return;
-      // Ignore intentional cancellation; advance on transient chunk error
       if (ev.error === 'canceled' || ev.error === 'interrupted') return;
       if (ev.error === 'not-allowed') {
         clearSpeechTimers();
@@ -501,7 +485,6 @@ async function speakWithEnglishVoiceEngine(
     }
   };
 
-  // Notify start promptly if a browser doesn't fire onstart immediately
   window.setTimeout(() => {
     if (playId === activePlayId && !startedNotified && !finishedNotified) {
       startedNotified = true;
@@ -518,18 +501,12 @@ export interface SpeakCallbacks {
   onAutoplayBlocked?: () => void;
 }
 
-/**
- * Primary voice narration:
- * 1. Uses Gemini TTS studio WAV via Web Audio API (AudioContext) when available/cached,
- *    giving exact audio duration and zero autoplay dropouts after first tap.
- * 2. Automatically switches to the strictly-English, sentence-chunked Web Speech Engine
- *    if Gemini TTS quota is reached or unavailable—never falling back to a non-English voice.
- */
 export async function speakNarration(
   text: string,
   _lang: 'en' | 'zh' = 'en',
-  rate = 0.96,
+  rate = 0.98,
   callbacks?: (() => void) | SpeakCallbacks,
+  options: TtsVoiceOptions = {},
 ) {
   const cb: SpeakCallbacks =
     typeof callbacks === 'function' ? { onEnd: callbacks } : callbacks ?? {};
@@ -543,8 +520,8 @@ export async function speakNarration(
     return;
   }
 
-  // Try Gemini studio WAV first if cached or quota is available
-  const decoded = await getDecodedTtsBuffer(clean, 'Zephyr');
+  // Try expressive Gemini TTS studio WAV first if cached or quota available
+  const decoded = await getDecodedTtsBuffer(clean, options);
   if (playId !== activePlayId) return;
 
   if (decoded) {
@@ -584,14 +561,14 @@ export async function speakNarration(
     }
   }
 
-  // Seamless, zero-stall natural English Speech Engine fallback
   await speakWithEnglishVoiceEngine(clean, playId, rate, cb);
 }
 
 export function speakText(
   text: string,
   callbacks?: SpeakCallbacks,
+  options: TtsVoiceOptions = { mode: 'question' },
 ) {
   unlockAudio();
-  void speakNarration(text, 'en', 0.96, callbacks);
+  void speakNarration(text, 'en', 0.98, callbacks, options);
 }

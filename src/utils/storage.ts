@@ -33,7 +33,9 @@ export function createDefaultProgress(): PlayerProgress {
     bestStreak: 0,
     totalAnswered: 0,
     totalCorrect: 0,
-    activeCatId: 'flamepaw',
+    activeCatId: 'brightheart',
+    equippedAccessory: 'none',
+    activeThemeId: 'thunder_clearing',
     storyMode: 'warrior',
     langMode: 'en',
     videoVoiceLang: 'en',
@@ -53,9 +55,17 @@ export function loadProgress(): PlayerProgress {
     if (!raw) return createDefaultProgress();
     const parsed = JSON.parse(raw) as Partial<PlayerProgress>;
     const defaults = createDefaultProgress();
+    const validCatIds = new Set(CAT_COMPANIONS.map((c) => c.id));
+    const resolvedCatId =
+      parsed.activeCatId && validCatIds.has(parsed.activeCatId)
+        ? parsed.activeCatId
+        : 'brightheart';
     return {
       ...defaults,
       ...parsed,
+      activeCatId: resolvedCatId,
+      equippedAccessory: parsed.equippedAccessory ?? 'none',
+      activeThemeId: parsed.activeThemeId ?? 'thunder_clearing',
       langMode: 'en',
       videoVoiceLang: 'en',
       watchedLessons: Array.isArray(parsed.watchedLessons)

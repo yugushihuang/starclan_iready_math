@@ -59,7 +59,7 @@ function readMoney(cents: number): string {
 export function generateEstimateRound(storyMode: StoryMode): MathQuestion {
   const names =
     storyMode === 'warrior'
-      ? ['Dawnstar', 'Flamepaw', 'Starshadow', 'Silvermist']
+      ? ['Brightheart', 'Firestar', 'Graystripe', 'Silverstream']
       : ['Max', 'Lena', 'Noah', 'Chloe'];
 
   const presets = [

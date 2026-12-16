@@ -2,18 +2,23 @@
 
 @layer base {
   :root {
-    --font-display: 'Fraunces', Georgia, serif;
-    --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
-    --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+    --font-display: 'Fredoka', 'Nunito', -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-sans: 'Nunito', -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-mono: 'Fredoka', ui-rounded, sans-serif;
   }
 
   body {
     font-family: var(--font-sans);
-    background-color: #F7F8F5;
-    color: #162B20;
+    background-color: #FBF8EE;
+    background-image:
+      radial-gradient(circle at 12% 8%, rgba(254, 240, 138, 0.32), transparent 36%),
+      radial-gradient(circle at 88% 12%, rgba(187, 247, 208, 0.34), transparent 38%),
+      radial-gradient(circle at 50% 92%, rgba(253, 230, 138, 0.2), transparent 44%);
+    background-attachment: fixed;
+    color: #163022;
   }
 
-  h1, h2, .font-display {
+  h1, h2, h3, .font-display {
     font-family: var(--font-display);
     text-wrap: balance;
   }

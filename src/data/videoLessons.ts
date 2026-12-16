@@ -28,7 +28,7 @@ export const CONCEPT_VIDEO_LESSONS: Record<SkillId, ConceptVideoLesson> = {
   multi_equation: {
     skillId: 'multi_equation',
     lessonNum: 'Lesson 01',
-    mentorCatId: 'fernleaf',
+    mentorCatId: 'brightheart',
     titleEn: 'Missing-Factor Equations',
     titleZh: '盒子装小包：连乘方程动画课',
     subtitleEn: 'Open 2 cracker boxes, count all 8 little pouches, and share 80 crackers equally!',
@@ -90,7 +90,7 @@ export const CONCEPT_VIDEO_LESSONS: Record<SkillId, ConceptVideoLesson> = {
   mult_pattern: {
     skillId: 'mult_pattern',
     lessonNum: 'Lesson 02',
-    mentorCatId: 'starshadow',
+    mentorCatId: 'graystripe',
     titleEn: 'Multiplication Table Patterns',
     titleZh: '长大魔法方块：乘法表规律动画课',
     subtitleEn: 'Watch real square tiles grow bigger with L-shaped golden rims: +3, +5, +7, +9, +11!',
@@ -152,7 +152,7 @@ export const CONCEPT_VIDEO_LESSONS: Record<SkillId, ConceptVideoLesson> = {
   two_step_save: {
     skillId: 'two_step_save',
     lessonNum: 'Lesson 03',
-    mentorCatId: 'flamepaw',
+    mentorCatId: 'brightheart',
     titleEn: 'Two-Step Save & Add',
     titleZh: '存钱罐合并：两步累加动画课',
     subtitleEn: 'Watch $8 coins drop week by week, then pour BOTH jars together so you never forget the start!',
@@ -214,7 +214,7 @@ export const CONCEPT_VIDEO_LESSONS: Record<SkillId, ConceptVideoLesson> = {
   two_step_pack: {
     skillId: 'two_step_pack',
     lessonNum: 'Lesson 04',
-    mentorCatId: 'dawnstar',
+    mentorCatId: 'leafpool',
     titleEn: 'Two-Step Need & Pack',
     titleZh: '填满小货架：先减再分包动画课',
     subtitleEn: 'See 24 lenses already sitting on a 32-slot shelf, leaving 1 empty row for 1 pack of 8!',
@@ -276,7 +276,7 @@ export const CONCEPT_VIDEO_LESSONS: Record<SkillId, ConceptVideoLesson> = {
   remainder_share: {
     skillId: 'remainder_share',
     lessonNum: 'Lesson 05',
-    mentorCatId: 'fernleaf',
+    mentorCatId: 'brightheart',
     titleEn: 'Division Leftovers (Remainders)',
     titleZh: '分胡萝卜找剩下的：余数动画课',
     subtitleEn: 'Watch real orange baby carrots fly onto 6 plates—and see the 5 leftover carrots wiggle outside!',
@@ -338,7 +338,7 @@ export const CONCEPT_VIDEO_LESSONS: Record<SkillId, ConceptVideoLesson> = {
   estimate_round: {
     skillId: 'estimate_round',
     lessonNum: 'Lesson 06',
-    mentorCatId: 'dawnstar',
+    mentorCatId: 'sandstorm',
     titleEn: 'Round & Estimate Differences',
     titleZh: '',
     subtitleEn: 'Ride the Rounding Hill! Roll 718 down to 700 and 331 down to 300, then subtract!',
@@ -396,10 +396,10 @@ export const CONCEPT_VIDEO_LESSONS: Record<SkillId, ConceptVideoLesson> = {
   fraction_whole: {
     skillId: 'fraction_whole',
     lessonNum: 'Lesson 07',
-    mentorCatId: 'silvermist',
+    mentorCatId: 'silverstream',
     titleEn: 'Fractions Equal to Wholes',
     titleZh: '小猫跳石头与拼满月：分数等于整数',
-    subtitleEn: 'Watch Silvermist hop across river stones (4/4 = 1, 8/4 = 2, 12/4 = 3) and snap 8 half-pies into 4 wholes!',
+    subtitleEn: 'Watch Silverstream hop across river stones (4/4 = 1, 8/4 = 2, 12/4 = 3) and snap 8 half-pies into 4 wholes!',
     subtitleZh: '',
     formulaRuleEn: 'Number Line: 3 × 4 = 12 → 12/4  ·  Choices: Top ÷ Bottom (8 ÷ 2 = 4)',
     formulaRuleZh: '',
@@ -410,7 +410,7 @@ export const CONCEPT_VIDEO_LESSONS: Record<SkillId, ConceptVideoLesson> = {
         chapterZh: '',
         durationSec: 11,
         narrationEn:
-          'Watch Silvermist cross the river! Between 0 and 1, there are 4 little stepping stones: one-fourth, two-fourths, three-fourths, FOUR-FOURTHS! Four little hops equals 1 big whole!',
+          'Watch Silverstream cross the river! Between 0 and 1, there are 4 little stepping stones: one-fourth, two-fourths, three-fourths, FOUR-FOURTHS! Four little hops equals 1 big whole!',
         narrationZh: '',
         captionEn: '4 little fourth-hops = 1 WHOLE! So 4/4 = 1!',
         captionZh: '',
@@ -421,7 +421,7 @@ export const CONCEPT_VIDEO_LESSONS: Record<SkillId, ConceptVideoLesson> = {
         chapterZh: '',
         durationSec: 12,
         narrationEn:
-          'Now watch Silvermist make 3 big leaps! Leap 1 lands on 4 fourths (that’s 1!). Leap 2 lands on 8 fourths (that’s 2!). Leap 3 lands on 12 fourths (that’s 3!). Easy trick: 3 times 4 is 12, so tap 12 over 4!',
+          'Now watch Silverstream make 3 big leaps! Leap 1 lands on 4 fourths (that’s 1!). Leap 2 lands on 8 fourths (that’s 2!). Leap 3 lands on 12 fourths (that’s 3!). Easy trick: 3 times 4 is 12, so tap 12 over 4!',
         narrationZh: '',
         captionEn: 'Leap 1: 4/4 = 1 · Leap 2: 8/4 = 2 · Leap 3: 12/4 = 3! (3 × 4 = 12)',
         captionZh: '',
@@ -454,7 +454,7 @@ export const CONCEPT_VIDEO_LESSONS: Record<SkillId, ConceptVideoLesson> = {
   fraction_advanced: {
     skillId: 'fraction_advanced',
     lessonNum: 'Lesson 08',
-    mentorCatId: 'silvermist',
+    mentorCatId: 'silverstream',
     titleEn: 'Sets, Equivalents & Comparing',
     titleZh: '',
     subtitleEn: 'Group 12 triangles into thirds, spot 1/8 between 0 and 1, match 2/6 = 1/3, and compare 25/12!',
@@ -512,7 +512,7 @@ export const CONCEPT_VIDEO_LESSONS: Record<SkillId, ConceptVideoLesson> = {
   geometry_shapes: {
     skillId: 'geometry_shapes',
     lessonNum: 'Lesson 09',
-    mentorCatId: 'starshadow',
+    mentorCatId: 'graystripe',
     titleEn: '2D & 3D Shapes Explorer',
     titleZh: '',
     subtitleEn: 'Discover secret shape family names (every square is a rhombus!) and count 12 glowing edges on 3D boxes!',
@@ -570,7 +570,7 @@ export const CONCEPT_VIDEO_LESSONS: Record<SkillId, ConceptVideoLesson> = {
   line_plots: {
     skillId: 'line_plots',
     lessonNum: 'Lesson 10',
-    mentorCatId: 'starshadow',
+    mentorCatId: 'firestar',
     titleEn: 'Tables & Line Plots',
     titleZh: '',
     subtitleEn: 'Turn pea-pod tables and temperatures into neat stacks of dots—and never miss “7 inches or longer”!',
@@ -628,7 +628,7 @@ export const CONCEPT_VIDEO_LESSONS: Record<SkillId, ConceptVideoLesson> = {
   measurement_units: {
     skillId: 'measurement_units',
     lessonNum: 'Lesson 11',
-    mentorCatId: 'fernleaf',
+    mentorCatId: 'leafpool',
     titleEn: 'Liquid Volume & Mass Units',
     titleZh: '',
     subtitleEn: 'Compare a tiny 1 mL drop to a big 1 L bottle, and a 1 g paperclip to a 10 kg bicycle!',
@@ -686,7 +686,7 @@ export const CONCEPT_VIDEO_LESSONS: Record<SkillId, ConceptVideoLesson> = {
   money_change: {
     skillId: 'money_change',
     lessonNum: 'Lesson 12',
-    mentorCatId: 'flamepaw',
+    mentorCatId: 'brightheart',
     titleEn: 'Making Change with Coins & Bills',
     titleZh: '',
     subtitleEn: 'Add items, count UP with crisp US quarters, dimes, nickels, pennies & $1 bills to make exact change!',

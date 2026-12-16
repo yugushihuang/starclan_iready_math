@@ -1,11 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import { SKILL_LIST } from './data/companions';
+import { APP_LOGO_IMAGE, SKILL_LIST } from './data/companions';
 import {
   buildAdaptiveSprint,
   buildMockExam,
 } from './engine/questionGenerator';
 import {
   AppTab,
+  CampThemeId,
+  CatAccessoryId,
   MathQuestion,
   MockTestResult,
   PlayerProgress,
@@ -165,6 +167,14 @@ export default function App() {
     setProgress((prev) => ({ ...prev, activeCatId: catId }));
   };
 
+  const handleSelectAccessory = (equippedAccessory: CatAccessoryId) => {
+    setProgress((prev) => ({ ...prev, equippedAccessory }));
+  };
+
+  const handleSelectTheme = (activeThemeId: CampThemeId) => {
+    setProgress((prev) => ({ ...prev, activeThemeId }));
+  };
+
   const handleChangeStoryMode = (storyMode: StoryMode) => {
     setProgress((prev) => ({ ...prev, storyMode }));
   };
@@ -199,21 +209,29 @@ export default function App() {
   ];
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F7F8F5] text-[#162B20]">
-      {/* Strict 3-Zone Top Bar Contract */}
-      <header className="bg-white border-b border-[#D8E0D5]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-8">
+    <div className="min-h-screen flex flex-col text-[#163022]">
+      {/* Strict 3-Zone Playful Storybook Top Bar */}
+      <header className="bg-[#FFFDF7]/95 backdrop-blur-xs border-b-2 border-[#DCE8CE]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-18 flex items-center justify-between gap-8">
           <button
             type="button"
             onClick={() => handleNavClick('camp')}
-            className="font-display text-xl font-bold tracking-tight text-[#162B20] whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-3 font-display text-xl sm:text-2xl font-bold tracking-tight text-[#163022] whitespace-nowrap shrink-0 cursor-pointer group"
           >
-            StarClan Math
+            <span className="w-11 h-11 rounded-full overflow-hidden border-2 border-[#D97706] shadow-xs bg-[#FEF9C3] shrink-0 transition-transform duration-200 group-hover:scale-105 group-hover:-rotate-3">
+              <img
+                src={APP_LOGO_IMAGE}
+                alt="Jessica and Brightheart StarClan Math logo"
+                referrerPolicy="no-referrer"
+                className="w-full h-full object-cover scale-105"
+              />
+            </span>
+            <span>StarClan Math</span>
           </button>
 
           <nav
             aria-label="Primary"
-            className="hidden md:flex items-center gap-7 text-sm font-medium text-[#4A6154]"
+            className="hidden md:flex items-center gap-8 text-base font-bold text-[#476654]"
           >
             {navItems.map((item) => {
               const isActive =
@@ -227,10 +245,10 @@ export default function App() {
                   key={item.id}
                   type="button"
                   onClick={() => handleNavClick(item.id)}
-                  className={`py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  className={`py-1.5 border-b-[3px] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     isActive
-                      ? 'border-[#1F6F4A] text-[#162B20] font-semibold'
-                      : 'border-transparent hover:text-[#162B20] hover:border-[#C2CEC6]'
+                      ? 'border-[#16A34A] text-[#163022]'
+                      : 'border-transparent hover:text-[#163022] hover:border-[#B9D4AC]'
                   }`}
                 >
                   {item.label}
@@ -242,7 +260,7 @@ export default function App() {
           <button
             type="button"
             onClick={startNextRecommendedLesson}
-            className="px-4 py-2 text-sm font-semibold text-white bg-[#1F6F4A] hover:bg-[#175538] rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="px-5 py-2.5 text-sm font-bold text-white bg-[#16A34A] hover:bg-[#15803D] border-b-4 border-[#14532D] active:translate-y-0.5 active:border-b-2 rounded-2xl transition-all whitespace-nowrap shrink-0 cursor-pointer"
           >
             Next Lesson
           </button>
@@ -250,7 +268,7 @@ export default function App() {
 
         <nav
           aria-label="Mobile Navigation"
-          className="md:hidden border-t border-[#EEF2EC] px-4 py-2 flex items-center justify-around gap-2 text-xs font-medium text-[#4A6154]"
+          className="md:hidden border-t border-[#E6F0DA] px-4 py-2 flex items-center justify-around gap-2 text-xs font-bold text-[#476654]"
         >
           {navItems.map((item) => {
             const isActive =
@@ -264,10 +282,10 @@ export default function App() {
                 key={item.id}
                 type="button"
                 onClick={() => handleNavClick(item.id)}
-                className={`px-2 py-1 rounded-md whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`px-2 py-1 rounded-lg whitespace-nowrap shrink-0 cursor-pointer ${
                   isActive
-                    ? 'text-[#1F6F4A] font-bold underline underline-offset-4'
-                    : 'hover:text-[#162B20]'
+                    ? 'text-[#15803D] underline decoration-2 underline-offset-4'
+                    : 'hover:text-[#163022]'
                 }`}
               >
                 {item.label}
@@ -330,6 +348,8 @@ export default function App() {
             onStartMock={startMockTest}
             onStartMistakes={startMistakeFixer}
             onSelectCat={handleSelectCat}
+            onSelectAccessory={handleSelectAccessory}
+            onSelectTheme={handleSelectTheme}
             onChangeStoryMode={handleChangeStoryMode}
             onToggleSound={handleToggleSound}
           />

@@ -122,35 +122,44 @@ export function ConceptVideoPlayer({
 
     playSceneChime(true);
 
-    void speakNarration(currentScene.narrationEn, 'en', 0.96, {
-      onStart: (actualDuration) => {
-        if (cancelled) return;
-        setAutoplayBlocked(false);
-        setVoiceLoading(false);
-        setVoiceActive(true);
-        if (actualDuration && Number.isFinite(actualDuration) && actualDuration > 1) {
-          setSceneDurationSec(Math.max(4.5, actualDuration));
-        }
-        // Gently prefetch ONLY the very next scene once the current scene is playing
-        const nextScene = lesson.scenes[sceneIdx + 1];
-        if (nextScene) {
-          prefetchNarration(nextScene.narrationEn);
-        }
+    void speakNarration(
+      currentScene.narrationEn,
+      'en',
+      0.98,
+      {
+        onStart: (actualDuration) => {
+          if (cancelled) return;
+          setAutoplayBlocked(false);
+          setVoiceLoading(false);
+          setVoiceActive(true);
+          if (actualDuration && Number.isFinite(actualDuration) && actualDuration > 1) {
+            setSceneDurationSec(Math.max(4.5, actualDuration));
+          }
+          // Gently prefetch ONLY the very next scene once the current scene is playing
+          const nextScene = lesson.scenes[sceneIdx + 1];
+          if (nextScene) {
+            prefetchNarration(nextScene.narrationEn, {
+              catId: lesson.mentorCatId,
+              mode: 'cartoon',
+            });
+          }
+        },
+        onEnd: () => {
+          if (cancelled) return;
+          voiceDoneRef.current = true;
+          setVoiceLoading(false);
+          setVoiceActive(false);
+        },
+        onAutoplayBlocked: () => {
+          if (cancelled) return;
+          setAutoplayBlocked(true);
+          setVoiceLoading(false);
+          setVoiceActive(false);
+          setIsPlaying(false);
+        },
       },
-      onEnd: () => {
-        if (cancelled) return;
-        voiceDoneRef.current = true;
-        setVoiceLoading(false);
-        setVoiceActive(false);
-      },
-      onAutoplayBlocked: () => {
-        if (cancelled) return;
-        setAutoplayBlocked(true);
-        setVoiceLoading(false);
-        setVoiceActive(false);
-        setIsPlaying(false);
-      },
-    });
+      { catId: lesson.mentorCatId, mode: 'cartoon' },
+    );
 
     return () => {
       cancelled = true;

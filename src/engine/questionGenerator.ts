@@ -67,7 +67,7 @@ function generateMultiEquation(storyMode: StoryMode): MathQuestion {
     storyMode === 'warrior'
       ? [
           {
-            actor: 'Fernleaf',
+            actor: 'Leafpool',
             verb: 'gathers',
             outerPlural: 'baskets',
             outerSingle: 'basket',
@@ -79,7 +79,7 @@ function generateMultiEquation(storyMode: StoryMode): MathQuestion {
             innerZh: '束',
           },
           {
-            actor: 'Flamepaw',
+            actor: 'Brightheart',
             verb: 'carries',
             outerPlural: 'moss bags',
             outerSingle: 'moss bag',
@@ -91,7 +91,7 @@ function generateMultiEquation(storyMode: StoryMode): MathQuestion {
             innerZh: '小包',
           },
           {
-            actor: 'Silvermist',
+            actor: 'Silverstream',
             verb: 'collects',
             outerPlural: 'hollow logs',
             outerSingle: 'hollow log',
@@ -408,7 +408,7 @@ function generateTwoStepSave(storyMode: StoryMode): MathQuestion {
   const templates = isWarrior
     ? [
         {
-          name: 'Flamepaw',
+          name: 'Brightheart',
           item: 'fresh herbs',
           itemZh: '草药',
           unitPrefix: '',
@@ -419,7 +419,7 @@ function generateTwoStepSave(storyMode: StoryMode): MathQuestion {
           verbCollects: 'gathers',
         },
         {
-          name: 'Silvermist',
+          name: 'Silverstream',
           item: 'river shells',
           itemZh: '河贝壳',
           unitPrefix: '',
@@ -430,7 +430,7 @@ function generateTwoStepSave(storyMode: StoryMode): MathQuestion {
           verbCollects: 'finds',
         },
         {
-          name: 'Starshadow',
+          name: 'Graystripe',
           item: 'pine cones',
           itemZh: '松果',
           unitPrefix: '',
@@ -581,7 +581,7 @@ function generateTwoStepPack(storyMode: StoryMode): MathQuestion {
     storyMode === 'warrior'
       ? [
           {
-            role: 'The medicine cat',
+            role: 'Brightheart',
             pronoun: 'She',
             item: 'catmint leaves',
             itemZh: '猫薄荷叶',
@@ -589,7 +589,7 @@ function generateTwoStepPack(storyMode: StoryMode): MathQuestion {
             packZh: '束',
           },
           {
-            role: 'Dawnstar',
+            role: 'Sandstorm',
             pronoun: 'She',
             item: 'moss balls',
             itemZh: '苔藓球',
@@ -597,7 +597,7 @@ function generateTwoStepPack(storyMode: StoryMode): MathQuestion {
             packZh: '包',
           },
           {
-            role: 'Fernleaf',
+            role: 'Leafpool',
             pronoun: 'She',
             item: 'cobweb strips',
             itemZh: '蛛网绷带',
@@ -729,9 +729,9 @@ function generateRemainderShare(storyMode: StoryMode): MathQuestion {
   const scenarios =
     storyMode === 'warrior'
       ? [
-          { name: 'Flamepaw', item: 'sweet berries', itemZh: '甜浆果', container: 'leaves', friendWord: 'clanmates' },
-          { name: 'Silvermist', item: 'minnows', itemZh: '小鱼干', container: 'plates', friendWord: 'kittens' },
-          { name: 'Fernleaf', item: 'juniper berries', itemZh: '杜松子', container: 'bowls', friendWord: 'apprentices' },
+          { name: 'Brightheart', item: 'sweet berries', itemZh: '甜浆果', container: 'leaves', friendWord: 'clanmates' },
+          { name: 'Silverstream', item: 'minnows', itemZh: '小鱼干', container: 'plates', friendWord: 'kittens' },
+          { name: 'Leafpool', item: 'juniper berries', itemZh: '杜松子', container: 'bowls', friendWord: 'apprentices' },
         ]
       : [
           { name: 'Meg', item: 'baby carrots', itemZh: '小胡萝卜', container: 'plates', friendWord: 'friends' },

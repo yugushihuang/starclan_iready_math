@@ -31,16 +31,18 @@ export function ProgressView({
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-10">
       {/* Header Summary */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-6 border-b border-[#D8E0D5]">
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-6 border-b-2 border-[#DCE8CE]">
         <div className="space-y-1.5 max-w-2xl">
-          <div className="text-xs font-medium text-[#4A6154]">
-            Parent & Student Report · Fast Score-Boost Tracker
+          <div className="text-xs sm:text-sm font-bold text-[#15803D]">
+            Parent &amp; Student Report · Fast Score-Boost Tracker
           </div>
-          <h1 className="text-3xl sm:text-4xl font-bold text-[#162B20]">
-            i-Ready Readiness & Trap Notebook
+          <h1 className="text-3xl sm:text-4xl font-bold text-[#163022]">
+            Jessica’s i-Ready Readiness &amp; Trap Notebook
           </h1>
-          <p className="text-sm sm:text-base text-[#4A6154] leading-relaxed">
-            Short daily 10-minute cartoon lessons plus clearing the Trap Notebook is the fastest way to lock in high i-Ready scores across all {SKILL_LIST.length} exam topics.
+          <p className="text-sm sm:text-base text-[#446251] leading-relaxed font-medium">
+            Short daily 10-minute cartoon lessons with Brightheart plus clearing
+            the Trap Notebook is the fastest way to lock in high i-Ready scores
+            across all {SKILL_LIST.length} exam topics.
           </p>
         </div>
 
@@ -49,7 +51,7 @@ export function ProgressView({
             <button
               type="button"
               onClick={onStartMistakes}
-              className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-[#1F6F4A] hover:bg-[#175538] rounded-xl transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-2 px-5 py-3 text-sm font-bold text-white bg-[#16A34A] hover:bg-[#15803D] border-b-4 border-[#14532D] active:translate-y-0.5 active:border-b-2 rounded-2xl transition-all cursor-pointer whitespace-nowrap shrink-0"
             >
               Fix Mistakes ({progress.mistakes.length})
               <ArrowRight className="w-4 h-4" />
@@ -58,7 +60,7 @@ export function ProgressView({
           <button
             type="button"
             onClick={onStartMock}
-            className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold text-[#162B20] bg-white border border-[#D8E0D5] hover:bg-[#EEF2EC] rounded-xl transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-2 px-5 py-3 text-sm font-bold text-[#1E3A8A] bg-[#EFF6FF] hover:bg-[#DBEAFE] border-2 border-[#93C5FD] rounded-2xl transition-colors cursor-pointer whitespace-nowrap shrink-0"
           >
             Take Mock Test
           </button>
@@ -67,37 +69,37 @@ export function ProgressView({
 
       {/* 3-Column Fast Boost Summary */}
       <section className="grid grid-cols-1 md:grid-cols-3 gap-5">
-        <div className="bg-white border border-[#D8E0D5] rounded-2xl p-6 space-y-2">
-          <div className="text-xs text-[#4A6154]">Overall Readiness</div>
-          <div className="font-math text-4xl font-bold text-[#1F6F4A] tabular-nums">
+        <div className="bg-[#FFFDF8] border-2 border-[#BBF7D0] rounded-3xl p-6 shadow-[0_5px_0_0_#DCFCE7] space-y-2">
+          <div className="text-xs font-bold text-[#446251]">Overall Readiness</div>
+          <div className="font-math text-4xl font-bold text-[#15803D] tabular-nums">
             {readiness}%
           </div>
-          <p className="text-xs text-[#4A6154] leading-relaxed">
-            Goal: reach <strong className="text-[#162B20]">85%+</strong> across
+          <p className="text-xs sm:text-sm text-[#446251] leading-relaxed font-medium">
+            Goal: reach <strong className="text-[#163022]">85%+</strong> across
             all {SKILL_LIST.length} skills before test day.
           </p>
         </div>
 
-        <div className="bg-white border border-[#D8E0D5] rounded-2xl p-6 space-y-2">
-          <div className="text-xs text-[#4A6154]">Top Priority Skill</div>
-          <div className="text-lg font-bold text-[#162B20]">
+        <div className="bg-[#FFFDF8] border-2 border-[#FDE68A] rounded-3xl p-6 shadow-[0_5px_0_0_#FEF3C7] space-y-2">
+          <div className="text-xs font-bold text-[#B45309]">Top Priority Skill</div>
+          <div className="text-lg font-bold text-[#163022]">
             {weakestMeta.titleEn}
           </div>
-          <p className="text-xs text-[#4A6154] leading-relaxed">
+          <p className="text-xs text-[#446251] leading-relaxed font-medium">
             {weakestMeta.trapTipEn}
           </p>
           <button
             type="button"
             onClick={() => onStartSkill(weakestId)}
-            className="text-xs font-semibold text-[#1F6F4A] hover:underline pt-1 cursor-pointer"
+            className="text-xs font-bold text-[#15803D] hover:underline pt-1 cursor-pointer"
           >
-            Watch Cartoon & Practice →
+            Watch Cartoon &amp; Practice →
           </button>
         </div>
 
-        <div className="bg-white border border-[#D8E0D5] rounded-2xl p-6 space-y-2">
-          <div className="text-xs text-[#4A6154]">Recommended 5-Day Plan</div>
-          <ul className="text-xs text-[#283B30] space-y-1.5 leading-relaxed">
+        <div className="bg-[#FFFDF8] border-2 border-[#D7E6CA] rounded-3xl p-6 shadow-[0_5px_0_0_#E3EDD9] space-y-2">
+          <div className="text-xs font-bold text-[#446251]">Recommended 5-Day Plan</div>
+          <ul className="text-xs text-[#283B30] space-y-1.5 leading-relaxed font-medium">
             <li>
               <strong>Days 1–2:</strong> Operations, Rounding &amp; Leftovers (Lessons 01–06)
             </li>
@@ -112,9 +114,9 @@ export function ProgressView({
       </section>
 
       {/* Skill Mastery Table */}
-      <section className="bg-white border border-[#D8E0D5] rounded-2xl overflow-hidden">
-        <div className="px-6 py-4 border-b border-[#EEF2EC] flex items-center justify-between">
-          <h2 className="text-lg font-bold text-[#162B20]">
+      <section className="bg-[#FFFDF8] border-2 border-[#D7E6CA] rounded-3xl shadow-[0_5px_0_0_#E3EDD9] overflow-hidden">
+        <div className="px-6 py-4 border-b-2 border-[#E6F0DA] flex items-center justify-between">
+          <h2 className="text-lg font-bold text-[#163022]">
             Mastery by i-Ready Skill
           </h2>
           <span className="text-xs text-[#4A6154] tabular-nums">

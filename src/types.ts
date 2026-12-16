@@ -328,6 +328,25 @@ export interface MockTestResult {
   bySkill: Record<SkillId, { correct: number; total: number }>;
 }
 
+export type CatAccessoryId =
+  | 'none'
+  | 'flower_crown'
+  | 'golden_star_halo'
+  | 'butterfly_buddy'
+  | 'berry_scarf'
+  | 'crystal_tiara'
+  | 'firefly_aura'
+  | 'rainbow_cape'
+  | 'heart_wings';
+
+export type CampThemeId =
+  | 'thunder_clearing'
+  | 'starclan_silverpelt'
+  | 'riverclan_stream'
+  | 'highrock_sunset'
+  | 'blossom_meadow'
+  | 'moonpool_glow';
+
 export interface PlayerProgress {
   stars: number;
   streak: number;
@@ -335,6 +354,8 @@ export interface PlayerProgress {
   totalAnswered: number;
   totalCorrect: number;
   activeCatId: string;
+  equippedAccessory: CatAccessoryId;
+  activeThemeId: CampThemeId;
   storyMode: StoryMode;
   langMode: LangMode;
   videoVoiceLang: VideoVoiceLang;

@@ -32,24 +32,26 @@ export function SkillsView({
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-8">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-6 border-b border-[#D8E0D5]">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-6 border-b-2 border-[#DCE8CE]">
         <div className="space-y-1.5 max-w-2xl">
-          <div className="text-xs font-medium text-[#4A6154]">
-            {SKILL_LIST.length} Animated Video Lessons · Matched to Full i-Ready Diagnostic
+          <div className="text-xs sm:text-sm font-bold text-[#15803D]">
+            {SKILL_LIST.length} Animated Video Lessons · Matched to Full i-Ready
+            Diagnostic
           </div>
-          <h1 className="text-3xl sm:text-4xl font-bold text-[#162B20]">
-            Concept Cartoons & Paired Practice
+          <h1 className="text-3xl sm:text-4xl font-bold text-[#163022]">
+            Brightheart’s Cartoon Lessons &amp; Practice
           </h1>
-          <p className="text-sm sm:text-base text-[#4A6154] leading-relaxed">
-            Watch the short animated story first to see how the math works, then
-            solve 5 paired questions—or skip straight to practice anytime.
+          <p className="text-sm sm:text-base text-[#446251] leading-relaxed font-medium">
+            Watch the lively Warrior Cats cartoon first to see how the math
+            works, then solve 5 paired questions—or skip straight to practice
+            anytime!
           </p>
         </div>
 
         <button
           type="button"
           onClick={onStartSprint}
-          className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-[#162B20] hover:bg-[#1F6F4A] rounded-xl transition-colors cursor-pointer whitespace-nowrap shrink-0 self-start sm:self-end"
+          className="inline-flex items-center gap-2 px-5 py-3 text-sm font-bold text-white bg-[#163022] hover:bg-[#15803D] border-b-4 border-[#0A1810] active:translate-y-0.5 active:border-b-2 rounded-2xl transition-all cursor-pointer whitespace-nowrap shrink-0 self-start sm:self-end"
         >
           Mix All Skills (Sprint)
           <ArrowRight className="w-4 h-4" />
@@ -65,10 +67,10 @@ export function SkillsView({
               key={cat.id}
               type="button"
               onClick={() => setSelectedCategory(cat.id)}
-              className={`px-3.5 py-2 text-xs font-semibold rounded-xl transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+              className={`px-4 py-2 text-xs font-bold rounded-2xl transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                 active
-                  ? 'bg-[#162B20] text-white'
-                  : 'bg-white border border-[#D8E0D5] text-[#4A6154] hover:text-[#162B20] hover:bg-[#EEF2EC]'
+                  ? 'bg-[#163022] text-white border-b-2 border-[#0A1810]'
+                  : 'bg-[#FFFDF8] border-2 border-[#D7E6CA] text-[#446251] hover:text-[#163022] hover:border-[#86EFAC]'
               }`}
             >
               {cat.label}
@@ -92,32 +94,30 @@ export function SkillsView({
           return (
             <article
               key={skill.id}
-              className="bg-white border border-[#D8E0D5] rounded-2xl p-6 flex flex-col justify-between gap-5"
+              className="bg-[#FFFDF8] border-2 border-[#D7E6CA] rounded-3xl p-6 shadow-[0_5px_0_0_#E3EDD9] flex flex-col justify-between gap-5"
             >
               <div className="space-y-3.5">
-                <div className="flex items-center justify-between gap-2 text-xs text-[#4A6154]">
+                <div className="flex items-center justify-between gap-2 text-xs font-bold text-[#446251]">
                   <span>
-                    {lesson.lessonNum} · {durationSec}s cartoon ·{' '}
-                    {stat.correct}/{stat.attempted} correct
+                    {lesson.lessonNum} · {durationSec}s cartoon · {stat.correct}/
+                    {stat.attempted} correct
                   </span>
                   {isMastered ? (
-                    <span className="inline-flex items-center gap-1 font-semibold text-[#059669]">
+                    <span className="inline-flex items-center gap-1 text-[#15803D]">
                       <CheckCircle2 className="w-3.5 h-3.5" />
                       Mastered
                     </span>
                   ) : watched ? (
-                    <span className="font-semibold text-[#1F6F4A]">
-                      Video Watched
-                    </span>
+                    <span className="text-[#15803D]">Cartoon Watched</span>
                   ) : (
-                    <span className="font-math font-semibold text-[#162B20] tabular-nums">
+                    <span className="font-math text-[#163022] tabular-nums">
                       {mastery}% mastery
                     </span>
                   )}
                 </div>
 
                 <div className="flex items-start gap-3.5">
-                  <div className="w-14 h-14 rounded-xl overflow-hidden border border-[#D8E0D5] bg-[#EEF2EC] shrink-0">
+                  <div className="w-16 h-16 rounded-2xl overflow-hidden border-2 border-[#E3EDD9] bg-[#EEF2EC] shrink-0">
                     <img
                       src={mentor.image}
                       alt={mentor.name}
@@ -126,31 +126,34 @@ export function SkillsView({
                     />
                   </div>
                   <div className="min-w-0">
-                    <h2 className="text-xl font-bold text-[#162B20] leading-snug">
+                    <h2 className="text-xl font-bold text-[#163022] leading-snug">
                       {skill.index} {lesson.titleEn}
                     </h2>
-                    <p className="text-xs text-[#4A6154] mt-1">
+                    <p className="text-xs font-bold text-[#15803D] mt-0.5">
+                      Hosted by {mentor.name}
+                    </p>
+                    <p className="text-xs sm:text-sm text-[#446251] mt-1 font-medium">
                       {lesson.subtitleEn}
                     </p>
                   </div>
                 </div>
 
-                <div className="w-full h-2 bg-[#EEF2EC] rounded-full overflow-hidden">
+                <div className="w-full h-2.5 bg-[#EFEAD8] rounded-full overflow-hidden">
                   <div
                     className={`h-full rounded-full transition-all duration-300 ${
-                      isMastered ? 'bg-[#059669]' : 'bg-[#1F6F4A]'
+                      isMastered ? 'bg-[#16A34A]' : 'bg-[#EA7B2A]'
                     }`}
                     style={{
-                      width: `${Math.max(mastery, stat.attempted > 0 ? 6 : 0)}%`,
+                      width: `${Math.max(mastery, stat.attempted > 0 ? 8 : 0)}%`,
                     }}
                   />
                 </div>
 
-                <div className="bg-[#FAFBF9] border border-[#E6ECE3] rounded-xl p-3.5 space-y-1">
-                  <div className="text-xs font-semibold text-[#92400E]">
+                <div className="bg-[#FFFBEB] border-2 border-[#FDE68A] rounded-2xl p-3.5 space-y-1">
+                  <div className="text-xs font-bold text-[#B45309]">
                     Secret trick taught in this cartoon
                   </div>
-                  <p className="font-math text-xs sm:text-sm font-semibold text-[#162B20] leading-relaxed">
+                  <p className="font-math text-xs sm:text-sm font-semibold text-[#163022] leading-relaxed">
                     {lesson.formulaRuleEn}
                   </p>
                 </div>
@@ -160,17 +163,17 @@ export function SkillsView({
                 <button
                   type="button"
                   onClick={() => onStartLesson(skill.id, 'video')}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-[#1F6F4A] hover:bg-[#175538] rounded-xl transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-2 px-5 py-3 text-sm font-bold text-white bg-[#16A34A] hover:bg-[#15803D] border-b-4 border-[#14532D] active:translate-y-0.5 active:border-b-2 rounded-2xl transition-all cursor-pointer whitespace-nowrap shrink-0"
                 >
                   <Play className="w-4 h-4 fill-current" />
-                  Watch Video & Practice
+                  Watch Cartoon &amp; Practice
                 </button>
                 <button
                   type="button"
                   onClick={() => onStartLesson(skill.id, 'practice')}
-                  className="inline-flex items-center gap-1.5 px-4 py-2.5 text-sm font-semibold text-[#162B20] bg-[#EEF2EC] hover:bg-[#E2E9DF] rounded-xl transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-1.5 px-4 py-3 text-sm font-bold text-[#163022] bg-[#FEF3C7] hover:bg-[#FDE68A] border-b-4 border-[#D97706] active:translate-y-0.5 active:border-b-2 rounded-2xl transition-all cursor-pointer whitespace-nowrap shrink-0"
                 >
-                  <SkipForward className="w-4 h-4" />
+                  <SkipForward className="w-4 h-4 text-[#B45309]" />
                   Skip → Practice
                 </button>
               </div>

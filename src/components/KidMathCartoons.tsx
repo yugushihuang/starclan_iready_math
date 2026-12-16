@@ -1172,7 +1172,7 @@ function CartoonFractionWhole({ sceneIdx }: { sceneIdx: number }) {
                 }}
                 className="absolute top-0 -translate-x-1/2 z-20 pointer-events-none"
               >
-                <HoppingCatBadge catId="silvermist" size="sm" />
+                <HoppingCatBadge catId="silverstream" size="sm" />
               </motion.div>
               {ticks.map((n) => {
                 const leftPct = (n / 12) * 100;
