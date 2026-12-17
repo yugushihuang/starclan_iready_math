@@ -180,9 +180,12 @@ export function PracticeSession({
   useEffect(() => {
     setSpeakingId(null);
     if (currentQuestion?.readAloudPrompt) {
-      prefetchNarration(currentQuestion.readAloudPrompt);
+      prefetchNarration(currentQuestion.readAloudPrompt, {
+        catId: activeCat.id,
+        mode: 'question',
+      });
     }
-  }, [currentQuestion]);
+  }, [currentQuestion, activeCat.id]);
 
   const handleSpeak = (targetId: string, text: string) => {
     if (speakingId === targetId) {
@@ -191,14 +194,18 @@ export function PracticeSession({
       return;
     }
     setSpeakingId(targetId);
-    speakText(text, {
-      onEnd: () => {
-        setSpeakingId((curr) => (curr === targetId ? null : curr));
+    speakText(
+      text,
+      {
+        onEnd: () => {
+          setSpeakingId((curr) => (curr === targetId ? null : curr));
+        },
+        onAutoplayBlocked: () => {
+          setSpeakingId((curr) => (curr === targetId ? null : curr));
+        },
       },
-      onAutoplayBlocked: () => {
-        setSpeakingId((curr) => (curr === targetId ? null : curr));
-      },
-    });
+      { catId: activeCat.id, mode: 'question' },
+    );
   };
 
   const resetForQuestion = (nextIdx: number) => {

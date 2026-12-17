@@ -78,6 +78,8 @@ export function createDefaultProgress(): PlayerProgress {
     collectedStickers: [],
     dailyQuests: createFreshDailyQuests(today),
     visitDates: [today],
+    masteredTimesFacts: [],
+    closestJumpWins: 0,
   };
 }
 
@@ -152,6 +154,11 @@ export function loadProgress(): PlayerProgress {
         : [],
       dailyQuests,
       visitDates,
+      masteredTimesFacts: Array.isArray(parsed.masteredTimesFacts)
+        ? parsed.masteredTimesFacts.filter((f) => typeof f === 'string')
+        : [],
+      closestJumpWins:
+        typeof parsed.closestJumpWins === 'number' ? parsed.closestJumpWins : 0,
     };
   } catch {
     return createDefaultProgress();
@@ -399,6 +406,44 @@ export function recordMockResult(
     ...prev,
     treats: prev.treats + 4,
     mockHistory: [result, ...prev.mockHistory].slice(0, 10),
+  };
+}
+
+export function recordTimesFactMastered(
+  prev: PlayerProgress,
+  a: number,
+  b: number,
+  awardStar: boolean,
+): PlayerProgress {
+  const key = `${a}x${b}`;
+  const revKey = `${b}x${a}`;
+  const set = new Set(prev.masteredTimesFacts);
+  const isNew = !set.has(key);
+  set.add(key);
+  set.add(revKey);
+
+  return {
+    ...prev,
+    stars: prev.stars + (awardStar ? 1 : 0),
+    treats: prev.treats + (isNew || awardStar ? 1 : 0),
+    catBondPoints: {
+      ...prev.catBondPoints,
+      [prev.activeCatId]: (prev.catBondPoints[prev.activeCatId] ?? 0) + 1,
+    },
+    masteredTimesFacts: Array.from(set),
+  };
+}
+
+export function recordClosestJumpWin(prev: PlayerProgress): PlayerProgress {
+  return {
+    ...prev,
+    stars: prev.stars + 1,
+    treats: prev.treats + 1,
+    closestJumpWins: prev.closestJumpWins + 1,
+    catBondPoints: {
+      ...prev.catBondPoints,
+      [prev.activeCatId]: (prev.catBondPoints[prev.activeCatId] ?? 0) + 2,
+    },
   };
 }
 

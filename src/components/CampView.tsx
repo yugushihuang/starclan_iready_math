@@ -48,6 +48,7 @@ interface CampViewProps {
   onStartSprint: () => void;
   onStartMock: () => void;
   onStartMistakes: () => void;
+  onOpenCatTricks: () => void;
   onSelectCat: (catId: string) => void;
   onSelectAccessory: (accessoryId: CatAccessoryId) => void;
   onSelectTheme: (themeId: CampThemeId) => void;
@@ -95,6 +96,7 @@ export function CampView({
   onStartSprint,
   onStartMock,
   onStartMistakes,
+  onOpenCatTricks,
   onSelectCat,
   onSelectAccessory,
   onSelectTheme,
@@ -210,6 +212,15 @@ export function CampView({
                   Practice Now
                 </button>
               )}
+
+              <button
+                type="button"
+                onClick={onOpenCatTricks}
+                className="inline-flex items-center gap-1.5 px-4 py-3.5 text-sm font-bold text-[#78350F] bg-[#FFFBEB] hover:bg-[#FEF3C7] border-2 border-[#F59E0B] rounded-2xl transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <Sparkles className="w-4 h-4 text-[#D97706]" />
+                9×9 Cat Tricks
+              </button>
 
               <button
                 type="button"

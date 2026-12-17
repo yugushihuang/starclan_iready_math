@@ -1,11 +1,16 @@
 let audioCtx: AudioContext | null = null;
 let activeSourceNode: AudioBufferSourceNode | null = null;
-let activeHtmlAudio: HTMLAudioElement | null = null;
+let sharedHtmlAudio: HTMLAudioElement | null = null;
+let sharedHtmlAudioPrimed = false;
 let activeHtmlAudioUrl: string | null = null;
 let activePlayId = 0;
 let chromeKeepAliveTimer: number | null = null;
 let speechSafetyTimer: number | null = null;
 let serverTtsCooldownUntil = 0;
+
+// Tiny 1-sample silent PCM WAV data URI used once during a user tap to permanently unlock iOS Safari <audio>
+const SILENT_WAV_DATA_URI =
+  'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
 
 export type CartoonVoicePreset = 'auto' | 'kitty' | 'fairy' | 'buddy';
 const VOICE_PRESET_KEY = 'starclan_cartoon_voice_preset_v1';
@@ -121,7 +126,10 @@ function initSpeechVoices() {
   const handleGesture = () => {
     unlockAudio();
   };
+  window.addEventListener('touchstart', handleGesture, { passive: true });
+  window.addEventListener('touchend', handleGesture, { passive: true });
   window.addEventListener('pointerdown', handleGesture, { passive: true });
+  window.addEventListener('click', handleGesture, { passive: true });
   window.addEventListener('keydown', handleGesture, { passive: true });
 }
 
@@ -185,11 +193,63 @@ function getAudioContext(): AudioContext | null {
   return audioCtx;
 }
 
+function getSharedHtmlAudio(): HTMLAudioElement | null {
+  if (typeof window === 'undefined' || typeof Audio === 'undefined') return null;
+  if (!sharedHtmlAudio) {
+    const el = new Audio();
+    el.preload = 'auto';
+    // Prevent iOS Safari from hijacking playback into fullscreen player
+    (el as HTMLAudioElement & { playsInline?: boolean }).playsInline = true;
+    el.setAttribute('playsinline', '');
+    sharedHtmlAudio = el;
+  }
+  return sharedHtmlAudio;
+}
+
 export function unlockAudio() {
   initSpeechVoices();
   const ctx = getAudioContext();
-  if (ctx && ctx.state === 'suspended') {
-    ctx.resume().catch(() => {});
+  if (ctx) {
+    if (ctx.state !== 'running') {
+      ctx.resume().catch(() => {});
+    }
+    // Synchronously start a 1-sample silent buffer inside the tap gesture — required by iOS/iPadOS Safari!
+    try {
+      const silent = ctx.createBuffer(1, 1, ctx.sampleRate || 44100);
+      const src = ctx.createBufferSource();
+      src.buffer = silent;
+      src.connect(ctx.destination);
+      src.start(0);
+    } catch {
+      // Ignore unlock edge cases
+    }
+  }
+
+  // Prime a single reusable <audio> element once inside the user tap so Safari allows async WAV playback later
+  if (!sharedHtmlAudioPrimed) {
+    const el = getSharedHtmlAudio();
+    if (el && el.paused && !el.src) {
+      sharedHtmlAudioPrimed = true;
+      try {
+        el.muted = true;
+        el.src = SILENT_WAV_DATA_URI;
+        const p = el.play();
+        if (p && typeof p.then === 'function') {
+          p.then(() => {
+            el.pause();
+            el.muted = false;
+            el.currentTime = 0;
+          }).catch(() => {
+            sharedHtmlAudioPrimed = false;
+            el.muted = false;
+          });
+        } else {
+          el.muted = false;
+        }
+      } catch {
+        sharedHtmlAudioPrimed = false;
+      }
+    }
   }
 }
 
@@ -326,16 +386,16 @@ export function stopSpeaking() {
     activeSourceNode = null;
   }
 
-  if (activeHtmlAudio) {
+  if (sharedHtmlAudio) {
     try {
-      activeHtmlAudio.onended = null;
-      activeHtmlAudio.onerror = null;
-      activeHtmlAudio.pause();
-      activeHtmlAudio.src = '';
+      sharedHtmlAudio.onloadedmetadata = null;
+      sharedHtmlAudio.onended = null;
+      sharedHtmlAudio.onerror = null;
+      sharedHtmlAudio.pause();
+      sharedHtmlAudio.currentTime = 0;
     } catch {
       // Ignore already stopped HTML audio
     }
-    activeHtmlAudio = null;
   }
   if (activeHtmlAudioUrl) {
     try {
@@ -374,6 +434,122 @@ function buildTtsCacheKey(clean: string, options: TtsVoiceOptions): string {
   return `${preset}::${mode}::${catId}::${clean}`;
 }
 
+function isRiffWave(buf: ArrayBuffer): boolean {
+  if (buf.byteLength < 44) return false;
+  const view = new Uint8Array(buf, 0, 12);
+  return (
+    view[0] === 0x52 && // R
+    view[1] === 0x49 && // I
+    view[2] === 0x46 && // F
+    view[3] === 0x46 && // F
+    view[8] === 0x57 && // W
+    view[9] === 0x41 && // A
+    view[10] === 0x56 && // V
+    view[11] === 0x45 // E
+  );
+}
+
+/**
+ * Pure-JS PCM WAV -> Web Audio AudioBuffer decoder.
+ * Completely bypasses Safari/iOS CoreAudio decodeAudioData quirks (trailing chunks, 24kHz headers, etc.).
+ */
+function decodePcmWavDirectly(
+  ctx: AudioContext,
+  arrayBuffer: ArrayBuffer,
+): AudioBuffer | null {
+  if (!isRiffWave(arrayBuffer)) return null;
+
+  const dv = new DataView(arrayBuffer);
+  let audioFormat = 0;
+  let numChannels = 0;
+  let sampleRate = 0;
+  let bitsPerSample = 0;
+  let dataOffset = -1;
+  let dataSize = 0;
+
+  let offset = 12;
+  while (offset + 8 <= arrayBuffer.byteLength) {
+    const id =
+      String.fromCharCode(
+        dv.getUint8(offset),
+        dv.getUint8(offset + 1),
+        dv.getUint8(offset + 2),
+        dv.getUint8(offset + 3),
+      );
+    const chunkSize = dv.getUint32(offset + 4, true);
+    const bodyStart = offset + 8;
+
+    if (id === 'fmt ' && bodyStart + 16 <= arrayBuffer.byteLength) {
+      audioFormat = dv.getUint16(bodyStart, true);
+      numChannels = dv.getUint16(bodyStart + 2, true);
+      sampleRate = dv.getUint32(bodyStart + 4, true);
+      bitsPerSample = dv.getUint16(bodyStart + 14, true);
+    } else if (id === 'data') {
+      dataOffset = bodyStart;
+      dataSize = Math.min(chunkSize, arrayBuffer.byteLength - bodyStart);
+      break;
+    }
+
+    offset = bodyStart + chunkSize + (chunkSize % 2);
+  }
+
+  if (
+    audioFormat !== 1 ||
+    numChannels < 1 ||
+    numChannels > 2 ||
+    sampleRate < 8000 ||
+    bitsPerSample !== 16 ||
+    dataOffset < 0 ||
+    dataSize < 4
+  ) {
+    return null;
+  }
+
+  const bytesPerFrame = numChannels * 2;
+  const frameCount = Math.floor(dataSize / bytesPerFrame);
+  if (frameCount <= 0) return null;
+
+  const extractChannelFloat32 = (ch: number): Float32Array<ArrayBuffer> => {
+    const samples = new Float32Array(new ArrayBuffer(frameCount * 4));
+    for (let i = 0; i < frameCount; i++) {
+      const bytePos = dataOffset + i * bytesPerFrame + ch * 2;
+      samples[i] = dv.getInt16(bytePos, true) / 32768;
+    }
+    return samples;
+  };
+
+  try {
+    const audioBuffer = ctx.createBuffer(numChannels, frameCount, sampleRate);
+    for (let ch = 0; ch < numChannels; ch++) {
+      audioBuffer.copyToChannel(extractChannelFloat32(ch), ch);
+    }
+    return audioBuffer;
+  } catch {
+    // Fallback for any older WebKit build that rejects 24kHz buffers: linearly resample to ctx.sampleRate
+    try {
+      const targetRate = ctx.sampleRate || 44100;
+      const targetFrames = Math.max(1, Math.round((frameCount * targetRate) / sampleRate));
+      const audioBuffer = ctx.createBuffer(numChannels, targetFrames, targetRate);
+      const ratio = (frameCount - 1) / Math.max(1, targetFrames - 1);
+      for (let ch = 0; ch < numChannels; ch++) {
+        const src = extractChannelFloat32(ch);
+        const dst = audioBuffer.getChannelData(ch);
+        for (let i = 0; i < targetFrames; i++) {
+          const pos = i * ratio;
+          const idx = Math.floor(pos);
+          const frac = pos - idx;
+          const s0 = src[idx] ?? 0;
+          const s1 = src[Math.min(idx + 1, frameCount - 1)] ?? s0;
+          dst[i] = s0 + (s1 - s0) * frac;
+        }
+      }
+      return audioBuffer;
+    } catch {
+      return null;
+    }
+  }
+}
+
 async function fetchTtsArrayBuffer(
   text: string,
   options: TtsVoiceOptions = {},
@@ -396,6 +572,7 @@ async function fetchTtsArrayBuffer(
     try {
       const res = await fetch('/api/tts', {
         method: 'POST',
+        credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text: clean, catId, mode, voicePreset }),
       });
@@ -407,8 +584,13 @@ async function fetchTtsArrayBuffer(
       }
 
       if (!res.ok) return null;
+      const contentType = (res.headers.get('content-type') || '').toLowerCase();
+      if (contentType.includes('text/html') || contentType.includes('application/json')) {
+        return null;
+      }
+
       const arrayBuffer = await res.arrayBuffer();
-      if (!arrayBuffer || arrayBuffer.byteLength < 100) return null;
+      if (!arrayBuffer || !isRiffWave(arrayBuffer)) return null;
       rawWavCache.set(key, arrayBuffer);
       return arrayBuffer;
     } catch {
@@ -438,6 +620,14 @@ async function getDecodedTtsBuffer(
   const ctx = getAudioContext();
   if (!ctx) return { decoded: null, raw };
 
+  // 1. Decode PCM WAV directly in JS (instant, 100% Safari/iOS safe!)
+  const directDecoded = decodePcmWavDirectly(ctx, raw);
+  if (directDecoded) {
+    decodedBufferCache.set(key, directDecoded);
+    return { decoded: directDecoded, raw };
+  }
+
+  // 2. Fallback to browser decodeAudioData for any non-PCM audio format
   try {
     const decoded = await ctx.decodeAudioData(raw.slice(0));
     decodedBufferCache.set(key, decoded);
@@ -569,6 +759,19 @@ export interface SpeakCallbacks {
   onAutoplayBlocked?: () => void;
 }
 
+async function resumeAudioContextSafely(ctx: AudioContext): Promise<boolean> {
+  if (ctx.state === 'running') return true;
+  try {
+    await Promise.race([
+      ctx.resume(),
+      new Promise<void>((resolve) => window.setTimeout(resolve, 350)),
+    ]);
+  } catch {
+    // Ignore resume failure
+  }
+  return (ctx.state as string) === 'running';
+}
+
 export async function speakNarration(
   text: string,
   _lang: 'en' | 'zh' = 'en',
@@ -595,16 +798,10 @@ export async function speakNarration(
   if (decoded) {
     const ctx = getAudioContext();
     if (ctx) {
-      if (ctx.state === 'suspended') {
-        try {
-          await ctx.resume();
-        } catch {
-          // Will check state below
-        }
-      }
+      const running = await resumeAudioContextSafely(ctx);
       if (playId !== activePlayId) return;
 
-      if (ctx.state === 'running') {
+      if (running) {
         const source = ctx.createBufferSource();
         source.buffer = decoded;
         source.connect(ctx.destination);
@@ -626,64 +823,74 @@ export async function speakNarration(
     }
   }
 
-  // Reliable HTML5 <audio> fallback for raw studio WAV (e.g. Safari/iOS when AudioContext is suspended)
-  if (raw && typeof Audio !== 'undefined') {
-    try {
-      const blob = new Blob([raw], { type: 'audio/wav' });
-      const url = URL.createObjectURL(blob);
-      const audioEl = new Audio(url);
-      activeHtmlAudio = audioEl;
-      activeHtmlAudioUrl = url;
+  // Reliable reusable HTML5 <audio> path for raw studio WAV (e.g. Safari/iOS if AudioContext was interrupted)
+  if (raw) {
+    const audioEl = getSharedHtmlAudio();
+    if (audioEl) {
+      try {
+        const blob = new Blob([raw], { type: 'audio/wav' });
+        const url = URL.createObjectURL(blob);
+        activeHtmlAudioUrl = url;
+        audioEl.muted = false;
+        audioEl.src = url;
+        audioEl.load();
 
-      let notifiedStart = false;
-      audioEl.onloadedmetadata = () => {
-        if (playId !== activePlayId || notifiedStart) return;
-        notifiedStart = true;
-        const dur = Number.isFinite(audioEl.duration) && audioEl.duration > 0.5
-          ? audioEl.duration
-          : estimateSpeechSeconds(clean);
-        cb.onStart?.(dur);
-      };
+        let notifiedStart = false;
+        audioEl.onloadedmetadata = () => {
+          if (playId !== activePlayId || notifiedStart) return;
+          notifiedStart = true;
+          const dur =
+            Number.isFinite(audioEl.duration) && audioEl.duration > 0.5
+              ? audioEl.duration
+              : estimateSpeechSeconds(clean);
+          cb.onStart?.(dur);
+        };
 
-      audioEl.onended = () => {
-        if (activeHtmlAudio === audioEl) {
-          activeHtmlAudio = null;
-        }
-        if (activeHtmlAudioUrl === url) {
-          URL.revokeObjectURL(url);
-          activeHtmlAudioUrl = null;
-        }
-        if (playId === activePlayId) {
-          cb.onEnd?.();
-        }
-      };
+        audioEl.onended = () => {
+          if (activeHtmlAudioUrl === url) {
+            URL.revokeObjectURL(url);
+            activeHtmlAudioUrl = null;
+          }
+          if (playId === activePlayId) {
+            cb.onEnd?.();
+          }
+        };
 
-      audioEl.onerror = () => {
-        if (playId === activePlayId) {
-          void speakWithEnglishVoiceEngine(clean, playId, rate, cb);
-        }
-      };
+        audioEl.onerror = () => {
+          if (playId === activePlayId) {
+            if (cb.onAutoplayBlocked) {
+              cb.onAutoplayBlocked();
+            } else {
+              void speakWithEnglishVoiceEngine(clean, playId, rate, cb);
+            }
+          }
+        };
 
-      await audioEl.play();
-      if (playId !== activePlayId) return;
-      if (!notifiedStart) {
-        notifiedStart = true;
-        const dur = Number.isFinite(audioEl.duration) && audioEl.duration > 0.5
-          ? audioEl.duration
-          : estimateSpeechSeconds(clean);
-        cb.onStart?.(dur);
-      }
-      return;
-    } catch (err) {
-      if (playId !== activePlayId) return;
-      const errName = err instanceof Error ? err.name : '';
-      if (errName === 'NotAllowedError') {
-        cb.onAutoplayBlocked?.();
+        await audioEl.play();
+        if (playId !== activePlayId) return;
+        if (!notifiedStart) {
+          notifiedStart = true;
+          const dur =
+            Number.isFinite(audioEl.duration) && audioEl.duration > 0.5
+              ? audioEl.duration
+              : estimateSpeechSeconds(clean);
+          cb.onStart?.(dur);
+        }
         return;
+      } catch (err) {
+        if (playId !== activePlayId) return;
+        const errName = err instanceof Error ? err.name : '';
+        if (errName === 'NotAllowedError' || cb.onAutoplayBlocked) {
+          // On Safari, if we HAVE the real cartoon WAV and autoplay was blocked before a tap,
+          // prompt 1 tap to unlock real studio audio instead of downgrading to robotic system speech!
+          cb.onAutoplayBlocked?.();
+          return;
+        }
       }
     }
   }
 
+  // Only fall back to browser speechSynthesis when studio server audio is genuinely unavailable
   await speakWithEnglishVoiceEngine(clean, playId, rate, cb);
 }
 

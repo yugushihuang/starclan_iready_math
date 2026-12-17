@@ -23,7 +23,7 @@ export type SkillCategory =
 export type StoryMode = 'warrior' | 'classic';
 export type LangMode = 'en' | 'bilingual';
 export type VideoVoiceLang = 'en' | 'zh';
-export type AppTab = 'camp' | 'lessons' | 'mock' | 'progress';
+export type AppTab = 'camp' | 'lessons' | 'tricks' | 'mock' | 'progress';
 export type SessionMode = 'sprint' | 'skill' | 'mock' | 'mistakes';
 
 export interface FractionValue {
@@ -394,4 +394,7 @@ export interface PlayerProgress {
   collectedStickers: string[];
   dailyQuests: DailyQuestState;
   visitDates: string[];
+  // 9x9 Times Table & Closest-Jump Mastery
+  masteredTimesFacts: string[];
+  closestJumpWins: number;
 }

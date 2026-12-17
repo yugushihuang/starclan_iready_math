@@ -316,16 +316,20 @@ export const CONCEPT_VIDEO_LESSONS: Record<SkillId, ConceptVideoLesson> = {
     mentorCatId: 'brightheart',
     titleEn: 'Division Leftovers (Remainders)',
     titleZh: '分胡萝卜找剩下的：余数动画课',
-    subtitleEn: 'Watch real orange baby carrots fly onto 6 plates—and see the 5 leftover carrots wiggle outside!',
-    subtitleZh: '看一根根小胡萝卜飞到 6 个盘子里，亲眼数出盘子外面多出来的 5 根！',
-    formulaRuleEn: '6 plates × 7 carrots = 42 on plates  →  47 − 42 = 5 LEFT OVER!',
-    formulaRuleZh: '6 个盘子 × 每盘 7 根 = 分掉 42 根  →  47 − 42 = 剩下 5 根！',
+    subtitleEn: 'Learn Brightheart’s Easy ×5 Stepping-Stone Trick to find 6×7=42 near 47, then spot the 5 leftover carrots!',
+    subtitleZh: '学会亮心的“×5 跳石头妙招”，轻松找到离 47 最近的 6×7=42，再数出多出来的 5 根胡萝卜！',
+    formulaRuleEn: 'Trick: Easy 6×5=30 → +6=36 → +6=42 (48 is too big!)  ·  47 − 42 = 5 LEFT OVER!',
+    formulaRuleZh: '妙招：先跳 6×5=30 → 36 → 42（48 超了！） → 47 − 42 = 剩下 5 根！',
     pawCheck: {
-      questionEn: '7 carrots sit ON each plate, and 5 wiggle outside. When asked “how many LEFT OVER?”, which number wins?',
-      options: ['7 carrots', '5 carrots', '6 plates'],
-      correctIndex: 1,
-      hintEn: '7 is inside each plate — LEFT OVER means the extra ones wiggling outside!',
-      cheerEn: 'Meow-velous! 5 carrots are LEFT OVER outside the plates!',
+      questionEn: 'How did Brightheart find that 6 × 7 = 42 is the closest stone to 47?',
+      options: [
+        'Start at easy 6×5=30, hop +6 to 36, +6 to 42 (48 splashes past 47!)',
+        'Guess any random number',
+        'Pick 6 × 8 = 48 even though it is bigger than 47',
+      ],
+      correctIndex: 0,
+      hintEn: 'Never jump past 47! Use easy 6×5=30, then hop by 6s: 36, 42 — stop before 48!',
+      cheerEn: 'Meow-velous! Easy ×5 anchor → 36 → 42 leaves 5 carrots LEFT OVER!',
     },
     scenes: [
       {
@@ -342,15 +346,15 @@ export const CONCEPT_VIDEO_LESSONS: Record<SkillId, ConceptVideoLesson> = {
       },
       {
         id: 'rs_2',
-        chapterEn: '2. Deal onto Plates',
-        chapterZh: '2. 公平分到盘子里',
-        durationSec: 11,
+        chapterEn: '2. Easy ×5 Jump Trick!',
+        chapterZh: '2. 找最近倍数的妙招！',
+        durationSec: 13,
         narrationEn:
-          'Let’s put the SAME number of carrots on every plate! 6 times 7 equals 42! Watch 7 bright orange carrots land neatly on every single plate—42 carrots shared!',
+          'Wait—how do we know 6 times 7 equals 42 is the closest number to 47? Use my Easy Five Trick! Start at 6 times 5 equals 30! Now hop by 6s: 30, plus 6 is 36, plus 6 is 42! Uh oh, one more 6 is 48—too big! Splash! So 6 times 7 equals 42 is our closest safe stone!',
         narrationZh:
-          '给每个盘子放一样多的胡萝卜！背 6 的口诀：6 × 7 = 42！看，每个盘子稳稳放了 7 根胡萝卜，一共分掉了 42 根！',
-        captionEn: 'Every plate gets 7 carrots → 6 × 7 = 42 carrots on plates!',
-        captionZh: '每个盘子放 7 根胡萝卜 → 6 × 7 = 42 根已经分好了！',
+          '咦，怎么想到离 47 最近的是 6×7=42 呢？用亮心的 ×5 跳石头妙招！先跳到超好记的 6×5=30，再一步步加 6：36、42！再加 6 是 48 超出 47 啦！所以 6×7=42 是最接近的安全石头！',
+        captionEn: 'Trick: Easy 6×5 = 30 → +6 = 36 (×6) → +6 = 42 (×7)! Next is 48 (Too big!)',
+        captionZh: '妙招：先记 6×5=30 → +6=36 → +6=42（×7），48 太大啦！',
       },
       {
         id: 'rs_3',

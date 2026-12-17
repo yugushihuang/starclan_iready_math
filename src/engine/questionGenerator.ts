@@ -789,6 +789,17 @@ function generateRemainderShare(storyMode: StoryMode): MathQuestion {
   const prompt = `${sc.name} has ${total} ${sc.item} to share equally with ${p.groups} ${sc.friendWord}. ${sc.name} puts an equal number of ${sc.item} on ${p.groups} ${sc.container}. How many ${sc.item} are left over?`;
   const promptZh = `${sc.name}有 ${total} 个${sc.itemZh}，平均分放在 ${p.groups} 个盘子里，最后会剩下几个${sc.itemZh}？`;
 
+  const anchorBase = p.groups * 5;
+  const hopsFromFive: string[] = [];
+  for (let m = 5; m <= p.perGroup; m++) {
+    hopsFromFive.push(`${p.groups * m} (×${m})`);
+  }
+  const overshoot = p.groups * (p.perGroup + 1);
+  const steppingStoneEn =
+    p.perGroup >= 5
+      ? `Cat Trick: Start at easy ${p.groups} × 5 = ${anchorBase}! Hop by ${p.groups}s: ${hopsFromFive.join(' → ')}. Next is ${overshoot} (too big!). So ${p.groups} × ${p.perGroup} = ${shared} is closest!`
+      : `Cat Trick: Hop by ${p.groups}s up to ${total}: ${p.groups} × ${p.perGroup} = ${shared} (next is ${overshoot}, too big!).`;
+
   return {
     id: makeId('remainder_share'),
     skillId: 'remainder_share',
@@ -802,17 +813,17 @@ function generateRemainderShare(storyMode: StoryMode): MathQuestion {
     trapFeedback,
     hints: [
       {
-        en: `Step 1: Find the closest multiple of ${p.groups} without going over ${total}: ${p.groups} × ${p.perGroup} = ${shared}.`,
-        zh: `第1步：找不超过 ${total} 的最大 ${p.groups} 的倍数：${p.groups} × ${p.perGroup} = ${shared}。`,
+        en: steppingStoneEn,
+        zh: `妙招：先跳到好记的 ${p.groups} × 5 = ${anchorBase}，再一次次加 ${p.groups}，找到不超过 ${total} 的 ${p.groups} × ${p.perGroup} = ${shared}（下一个 ${overshoot} 超啦！）。`,
       },
       {
-        en: `Step 2: Subtract to find the leftover: ${total} − ${shared} = ${p.remainder}.`,
+        en: `Step 2: Now subtract to find the leftovers outside the ${sc.container}: ${total} − ${shared} = ${p.remainder} left over!`,
         zh: `第2步：用总数减去分掉的：${total} − ${shared} = ${p.remainder} 个剩下。`,
       },
     ],
     explanation: {
-      en: `${p.groups} plates × ${p.perGroup} each = ${shared} shared. That leaves ${total} − ${shared} = ${p.remainder} left over.`,
-      zh: `每盘分 ${p.perGroup} 个，一共分掉 ${p.groups} × ${p.perGroup} = ${shared} 个，剩下 ${total} − ${shared} = ${p.remainder} 个。`,
+      en: `${steppingStoneEn} Then ${total} − ${shared} = ${p.remainder} left over!`,
+      zh: `用 ${p.groups} × 5 = ${anchorBase} 往后跳找到 ${p.groups} × ${p.perGroup} = ${shared}，再用 ${total} − ${shared} = 剩下 ${p.remainder} 个！`,
     },
     visual: {
       kind: 'plates_visual',

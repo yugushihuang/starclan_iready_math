@@ -9,7 +9,21 @@ import { GoogleGenAI } from '@google/genai';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const PORT = Number(process.env.PORT) || 3000;
+function resolveServerPort(): number {
+  const args = process.argv.slice(2);
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === '--port' && args[i + 1]) {
+      const parsed = Number(args[i + 1]);
+      if (Number.isFinite(parsed) && parsed > 0) return parsed;
+    } else if (args[i].startsWith('--port=')) {
+      const parsed = Number(args[i].slice('--port='.length));
+      if (Number.isFinite(parsed) && parsed > 0) return parsed;
+    }
+  }
+  return Number(process.env.PORT) || 3000;
+}
+
+const PORT = resolveServerPort();
 const ALLOWED_VOICES = new Set(['Kore', 'Zephyr', 'Puck', 'Charon', 'Fenrir']);
 const ALLOWED_PRESETS = new Set(['auto', 'kitty', 'fairy', 'buddy']);
 
@@ -155,16 +169,22 @@ const CAT_VOICE_PROFILES: Record<string, { voice: string; style: string }> = {
   },
 };
 
-// Dedicated module-scope v1beta client required for Gemini 3.8 TTS Interactions API
-const audioAi = new GoogleGenAI({
-  apiKey: process.env.GEMINI_API_KEY,
-  apiVersion: 'v1beta',
-  httpOptions: {
-    headers: {
-      'User-Agent': 'aistudio-build',
-    },
-  },
-});
+// Lazily initialized v1beta client for Gemini 3.8 TTS Interactions API so startup never fails if key is absent
+let cachedAudioAi: GoogleGenAI | null = null;
+function getAudioAi(): GoogleGenAI {
+  if (!cachedAudioAi) {
+    cachedAudioAi = new GoogleGenAI({
+      apiKey: process.env.GEMINI_API_KEY,
+      apiVersion: 'v1beta',
+      httpOptions: {
+        headers: {
+          'User-Agent': 'aistudio-build',
+        },
+      },
+    });
+  }
+  return cachedAudioAi;
+}
 
 // Persistent disk + bounded memory WAV cache so repeated plays are instantaneous and never burn quota
 const DISK_CACHE_DIR = path.resolve(__dirname, '.tts-cache');
@@ -284,6 +304,72 @@ function isQuotaError(err: unknown): boolean {
 }
 
 /**
+ * Strips non-standard trailing chunks (such as C2PA provenance metadata) from
+ * Gemini TTS WAV output and rebuilds a clean canonical PCM RIFF/WAVE file
+ * that plays reliably on Safari, iOS/iPadOS WebKit, and all desktop browsers.
+ */
+function sanitizePcmWav(wavBuf: Buffer): Buffer {
+  if (
+    wavBuf.length < 44 ||
+    wavBuf.subarray(0, 4).toString('ascii') !== 'RIFF' ||
+    wavBuf.subarray(8, 12).toString('ascii') !== 'WAVE'
+  ) {
+    return wavBuf;
+  }
+
+  let fmtChunk: Buffer | null = null;
+  let dataChunk: Buffer | null = null;
+  let offset = 12;
+
+  while (offset + 8 <= wavBuf.length) {
+    const id = wavBuf.subarray(offset, offset + 4).toString('ascii');
+    const size = wavBuf.readUInt32LE(offset + 4);
+    const bodyStart = offset + 8;
+    const bodyEnd = Math.min(wavBuf.length, bodyStart + size);
+
+    if (id === 'fmt ' && bodyEnd - bodyStart >= 16) {
+      fmtChunk = wavBuf.subarray(bodyStart, bodyEnd);
+    } else if (id === 'data' && bodyEnd > bodyStart) {
+      dataChunk = wavBuf.subarray(bodyStart, bodyEnd);
+    }
+
+    offset = bodyStart + size + (size % 2);
+  }
+
+  if (!fmtChunk || !dataChunk) {
+    return wavBuf;
+  }
+
+  const fmtPad = fmtChunk.length % 2;
+  const dataPad = dataChunk.length % 2;
+  const totalSize = 12 + 8 + fmtChunk.length + fmtPad + 8 + dataChunk.length + dataPad;
+  const out = Buffer.alloc(totalSize);
+
+  let pos = 0;
+  out.write('RIFF', pos, 'ascii');
+  pos += 4;
+  out.writeUInt32LE(totalSize - 8, pos);
+  pos += 4;
+  out.write('WAVE', pos, 'ascii');
+  pos += 4;
+
+  out.write('fmt ', pos, 'ascii');
+  pos += 4;
+  out.writeUInt32LE(fmtChunk.length, pos);
+  pos += 4;
+  fmtChunk.copy(out, pos);
+  pos += fmtChunk.length + fmtPad;
+
+  out.write('data', pos, 'ascii');
+  pos += 4;
+  out.writeUInt32LE(dataChunk.length, pos);
+  pos += 4;
+  dataChunk.copy(out, pos);
+
+  return out;
+}
+
+/**
  * Generates a complete studio RIFF WAV file via the official Gemini 3.8 TTS Interactions API.
  */
 async function generateWithInteractionsTts(
@@ -299,7 +385,7 @@ async function generateWithInteractionsTts(
       ? enrichForCartoonActing(spokenText)
       : spokenText;
 
-  const interaction = await audioAi.interactions.create({
+  const interaction = await getAudioAi().interactions.create({
     model,
     input: [
       {
@@ -327,14 +413,18 @@ async function generateWithInteractionsTts(
 
   const audio = interaction.output_audio;
   if (!audio?.data) return null;
-  const wavBuf = Buffer.from(audio.data, 'base64');
-  if (wavBuf.length <= 44) return null;
-  return wavBuf;
+  const rawBuf = Buffer.from(audio.data, 'base64');
+  if (rawBuf.length <= 44) return null;
+  return sanitizePcmWav(rawBuf);
 }
 
 async function startServer() {
   const app = express();
   app.use(express.json({ limit: '64kb' }));
+
+  app.get('/api/health', (_req, res) => {
+    res.json({ ok: true });
+  });
 
   app.post('/api/tts', async (req, res) => {
     try {
@@ -372,11 +462,12 @@ async function startServer() {
           : activeProfile?.style ??
             PRESET_VOICE_PROFILES.kitty.style;
 
-      // v3 cache namespace ensures all lessons receive the brand-new sparkling Pixar cartoon voices!
-      const cacheKey = `v3::${voicePreset}::${requestedVoice}::${catId || 'default'}::${spokenText}`;
+      // v4 cache namespace stores Safari-sanitized canonical PCM WAVs without C2PA trailing chunks
+      const cacheKey = `v4::${voicePreset}::${requestedVoice}::${catId || 'default'}::${spokenText}`;
       const cached = readCachedWav(cacheKey);
       if (cached) {
         res.setHeader('Content-Type', 'audio/wav');
+        res.setHeader('Accept-Ranges', 'bytes');
         res.setHeader('Cache-Control', 'public, max-age=86400');
         res.send(cached);
         return;
@@ -447,6 +538,7 @@ async function startServer() {
       }
 
       res.setHeader('Content-Type', 'audio/wav');
+      res.setHeader('Accept-Ranges', 'bytes');
       res.setHeader('Cache-Control', 'public, max-age=86400');
       res.send(wavBuffer);
     } catch (err) {
@@ -458,8 +550,13 @@ async function startServer() {
 
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
+    const hmrDisabled = process.env.DISABLE_HMR === 'true';
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        hmr: hmrDisabled ? false : undefined,
+        watch: hmrDisabled ? null : undefined,
+      },
       appType: 'spa',
     });
     app.use(vite.middlewares);

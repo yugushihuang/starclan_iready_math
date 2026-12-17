@@ -25,8 +25,10 @@ import {
   loadProgress,
   openStarClanChest,
   recordCartoonWatched,
+  recordClosestJumpWin,
   recordMockResult,
   recordQuestionAttempt,
+  recordTimesFactMastered,
   saveProgress,
 } from './utils/storage';
 import { stopSpeaking, unlockAudio } from './utils/audio';
@@ -35,6 +37,7 @@ import { SkillsView } from './components/SkillsView';
 import { ProgressView } from './components/ProgressView';
 import { PracticeSession } from './components/PracticeSession';
 import { LessonFlow } from './components/LessonFlow';
+import { CatTricksArena } from './components/CatTricksArena';
 
 type ActiveExperience =
   | {
@@ -219,11 +222,20 @@ export default function App() {
     setActiveTab(tab);
   };
 
+  const handleMasterTimesFact = (a: number, b: number, awardStar: boolean) => {
+    setProgress((prev) => recordTimesFactMastered(prev, a, b, awardStar));
+  };
+
+  const handleClosestJumpWin = () => {
+    setProgress((prev) => recordClosestJumpWin(prev));
+  };
+
   const activeCat = getActiveCat(progress);
 
   const navItems: Array<{ id: AppTab; label: string }> = [
     { id: 'camp', label: 'Camp' },
     { id: 'lessons', label: 'Lessons' },
+    { id: 'tricks', label: 'Cat Tricks' },
     { id: 'mock', label: 'Mock Test' },
     { id: 'progress', label: 'Progress' },
   ];
@@ -370,6 +382,7 @@ export default function App() {
             onStartSprint={startDailySprint}
             onStartMock={startMockTest}
             onStartMistakes={startMistakeFixer}
+            onOpenCatTricks={() => handleNavClick('tricks')}
             onSelectCat={handleSelectCat}
             onSelectAccessory={handleSelectAccessory}
             onSelectTheme={handleSelectTheme}
@@ -384,6 +397,12 @@ export default function App() {
             progress={progress}
             onStartLesson={startLesson}
             onStartSprint={startDailySprint}
+          />
+        ) : activeTab === 'tricks' ? (
+          <CatTricksArena
+            progress={progress}
+            onMasterFact={handleMasterTimesFact}
+            onClosestJumpWin={handleClosestJumpWin}
           />
         ) : (
           <ProgressView
