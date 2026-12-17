@@ -42,9 +42,8 @@ export function SkillsView({
             Brightheart’s Cartoon Lessons &amp; Practice
           </h1>
           <p className="text-sm sm:text-base text-[#446251] leading-relaxed font-medium">
-            Watch the lively Warrior Cats cartoon first to see how the math
-            works, then solve 5 paired questions—or skip straight to practice
-            anytime!
+            Watch the lively Warrior Cats cartoon first and pass the 1-tap
+            Paw-Check to earn +2 Cat Treats, then unlock the 3-Paw Quest!
           </p>
         </div>
 
@@ -166,16 +165,20 @@ export function SkillsView({
                   className="inline-flex items-center gap-2 px-5 py-3 text-sm font-bold text-white bg-[#16A34A] hover:bg-[#15803D] border-b-4 border-[#14532D] active:translate-y-0.5 active:border-b-2 rounded-2xl transition-all cursor-pointer whitespace-nowrap shrink-0"
                 >
                   <Play className="w-4 h-4 fill-current" />
-                  Watch Cartoon &amp; Practice
+                  {watched
+                    ? 'Rewatch Cartoon'
+                    : 'Watch Cartoon & Unlock (+2 Treats)'}
                 </button>
-                <button
-                  type="button"
-                  onClick={() => onStartLesson(skill.id, 'practice')}
-                  className="inline-flex items-center gap-1.5 px-4 py-3 text-sm font-bold text-[#163022] bg-[#FEF3C7] hover:bg-[#FDE68A] border-b-4 border-[#D97706] active:translate-y-0.5 active:border-b-2 rounded-2xl transition-all cursor-pointer whitespace-nowrap shrink-0"
-                >
-                  <SkipForward className="w-4 h-4 text-[#B45309]" />
-                  Skip → Practice
-                </button>
+                {watched && (
+                  <button
+                    type="button"
+                    onClick={() => onStartLesson(skill.id, 'practice')}
+                    className="inline-flex items-center gap-1.5 px-4 py-3 text-sm font-bold text-[#163022] bg-[#FEF3C7] hover:bg-[#FDE68A] border-b-4 border-[#D97706] active:translate-y-0.5 active:border-b-2 rounded-2xl transition-all cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    <SkipForward className="w-4 h-4 text-[#B45309]" />
+                    Practice Now
+                  </button>
+                )}
               </div>
             </article>
           );

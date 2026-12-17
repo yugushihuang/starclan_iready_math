@@ -9,6 +9,8 @@ import {
   RotateCcw,
   Star,
   Award,
+  PawPrint,
+  Gift,
 } from 'lucide-react';
 import { CAT_COMPANIONS, SKILL_MAP } from '../data/companions';
 import { generateQuestionForSkill } from '../engine/questionGenerator';
@@ -52,6 +54,10 @@ interface PracticeSessionProps {
   stars: number;
   streak: number;
   embedded?: boolean;
+  minQuestionsGoal?: number;
+  exitRequestNonce?: number;
+  onAnsweredCountChange?: (count: number) => void;
+  onMinGoalReached?: () => void;
   onRewatchVideo?: () => void;
   onRecordAttempt: (
     question: MathQuestion,
@@ -84,6 +90,10 @@ export function PracticeSession({
   stars,
   streak,
   embedded = false,
+  minQuestionsGoal = 0,
+  exitRequestNonce = 0,
+  onAnsweredCountChange,
+  onMinGoalReached,
   onRewatchVideo,
   onRecordAttempt,
   onCompleteMock,
@@ -119,12 +129,53 @@ export function PracticeSession({
   const [isComplete, setIsComplete] = useState(false);
   const [catLine, setCatLine] = useState(activeCat.greetingEn);
   const [speakingId, setSpeakingId] = useState<string | null>(null);
+  const [minGoalCelebrated, setMinGoalCelebrated] = useState(false);
+  const [showStayNudge, setShowStayNudge] = useState(false);
 
   const currentQuestion = questions[currentIdx];
 
   useEffect(() => {
     return () => stopSpeaking();
   }, []);
+
+  useEffect(() => {
+    onAnsweredCountChange?.(answersLog.length);
+    if (
+      minQuestionsGoal > 0 &&
+      !minGoalCelebrated &&
+      answersLog.length >= minQuestionsGoal
+    ) {
+      setMinGoalCelebrated(true);
+      playVictorySound(soundEnabled);
+      onMinGoalReached?.();
+    }
+  }, [
+    answersLog.length,
+    minQuestionsGoal,
+    minGoalCelebrated,
+    soundEnabled,
+    onAnsweredCountChange,
+    onMinGoalReached,
+  ]);
+
+  useEffect(() => {
+    if (exitRequestNonce <= 0) return;
+    if (minQuestionsGoal > 0 && !isComplete && answersLog.length < minQuestionsGoal) {
+      setShowStayNudge(true);
+    } else {
+      stopSpeaking();
+      onExit();
+    }
+  }, [exitRequestNonce]);
+
+  const handleRequestExit = () => {
+    if (minQuestionsGoal > 0 && !isComplete && answersLog.length < minQuestionsGoal) {
+      setShowStayNudge(true);
+      return;
+    }
+    stopSpeaking();
+    onExit();
+  };
 
   useEffect(() => {
     setSpeakingId(null);
@@ -756,7 +807,7 @@ export function PracticeSession({
           {!embedded && (
             <button
               type="button"
-              onClick={onExit}
+              onClick={handleRequestExit}
               className="px-3 py-1.5 text-xs font-semibold text-[#4A6154] bg-white border border-[#D8E0D5] hover:bg-[#EEF2EC] rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
               Exit
@@ -786,6 +837,112 @@ export function PracticeSession({
           </div>
         </div>
       </div>
+
+      {/* Playful 3-Paw Treat Quest Tracker (Motivates completing >= 3 questions!) */}
+      {minQuestionsGoal > 0 && (
+        <div
+          className={`mb-5 rounded-2xl border-2 px-4 py-3 flex flex-wrap items-center justify-between gap-3 transition-colors ${
+            answersLog.length >= minQuestionsGoal
+              ? 'bg-[#ECFDF5] border-[#86EFAC]'
+              : 'bg-[#FFFBEB] border-[#FDE68A]'
+          }`}
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="flex items-center gap-1.5 shrink-0">
+              {Array.from({ length: minQuestionsGoal }, (_, i) => {
+                const earned = i < answersLog.length;
+                return (
+                  <span
+                    key={i}
+                    className={`w-8 h-8 rounded-full flex items-center justify-center border-2 transition-all ${
+                      earned
+                        ? 'bg-[#F59E0B] border-[#B45309] text-white scale-105 shadow-xs'
+                        : 'bg-white border-[#FDE68A] text-[#D97706]/40'
+                    }`}
+                  >
+                    <PawPrint className="w-4 h-4 fill-current" />
+                  </span>
+                );
+              })}
+            </div>
+            <div className="text-xs sm:text-sm font-bold text-[#163022] leading-snug">
+              {answersLog.length >= minQuestionsGoal ? (
+                <span className="text-[#065F46]">
+                  3-Paw Treat Quest Complete! +3 Bonus Cat Treats &amp; +2 Stars unlocked — finish the last bonus questions for even more!
+                </span>
+              ) : (
+                <span>
+                  3-Paw Treat Quest: Solve{' '}
+                  <strong className="text-[#B45309]">
+                    {minQuestionsGoal - answersLog.length} more{' '}
+                    {minQuestionsGoal - answersLog.length === 1
+                      ? 'question'
+                      : 'questions'}
+                  </strong>{' '}
+                  to pop open +3 Bonus Cat Treats for {activeCat.name}!
+                </span>
+              )}
+            </div>
+          </div>
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-[#FDE68A] text-xs font-extrabold text-[#B45309] shrink-0">
+            <Gift className="w-3.5 h-3.5" />
+            {Math.min(answersLog.length, minQuestionsGoal)} / {minQuestionsGoal} Paws
+          </div>
+        </div>
+      )}
+
+      {/* Warm Brightheart Stay-a-Bit Modal when trying to leave before 3 questions */}
+      {showStayNudge && (
+        <div className="fixed inset-0 z-50 bg-[#12261C]/70 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white border-2 border-[#FDE68A] rounded-3xl p-6 max-w-md w-full text-center space-y-4 shadow-2xl">
+            <div className="w-20 h-20 rounded-2xl overflow-hidden border-[3px] border-[#F59E0B] mx-auto bg-[#EEF2EC]">
+              <img
+                src={activeCat.image}
+                alt={activeCat.name}
+                referrerPolicy="no-referrer"
+                className="w-full h-full object-cover object-center"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <div className="text-xs font-extrabold text-[#B45309]">
+                {activeCat.name}’s Treat Chest is almost open!
+              </div>
+              <h3 className="font-display text-2xl font-bold text-[#163022]">
+                Just {Math.max(1, minQuestionsGoal - answersLog.length)} more{' '}
+                {minQuestionsGoal - answersLog.length === 1
+                  ? 'question'
+                  : 'questions'}!
+              </h3>
+              <p className="text-sm text-[#446251] font-medium">
+                Finish {minQuestionsGoal} quick questions to grab{' '}
+                <strong className="text-[#163022]">+3 Yummy Cat Treats</strong>{' '}
+                and <strong className="text-[#B45309]">+2 Bonus Stars</strong>{' '}
+                for {activeCat.name}!
+              </p>
+            </div>
+            <div className="flex flex-col items-center gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => setShowStayNudge(false)}
+                className="w-full py-3.5 px-5 text-base font-bold text-white bg-[#16A34A] hover:bg-[#15803D] border-b-4 border-[#14532D] active:translate-y-0.5 rounded-2xl transition-all cursor-pointer"
+              >
+                Finish My 3-Paw Quest!
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowStayNudge(false);
+                  stopSpeaking();
+                  onExit();
+                }}
+                className="text-xs font-semibold text-[#64748B] hover:text-[#163022] py-1 cursor-pointer"
+              >
+                Leave for now
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Two-Zone Educational Sandbox: 70% Stage / 30% Companion & Hint Deck */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">

@@ -11,63 +11,152 @@ const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
 const ALLOWED_VOICES = new Set(['Kore', 'Zephyr', 'Puck', 'Charon', 'Fenrir']);
+const ALLOWED_PRESETS = new Set(['auto', 'kitty', 'fairy', 'buddy']);
 
-// Distinct, super-natural cartoon friend personas per canonical Warrior Cat (never stiff or announcer-like)
+// Playful, sparkling Pixar / Disney animated cartoon character voices crafted specifically for a 7-year-old girl!
+const PRESET_VOICE_PROFILES: Record<string, { voice: string; style: string }> = {
+  kitty: {
+    voice: 'Zephyr',
+    style:
+      'Adorable, sparkling, high-spirited young animated cartoon kitty heroine from a Pixar kids movie! Sweet bright youthful pitch, playful musical intonation, warm giggling charm, and super fun storytelling energy for a 7-year-old girl—never adult, flat, or textbook-like.',
+  },
+  fairy: {
+    voice: 'Kore',
+    style:
+      'Magical, sweet, bubbly Disney fairytale princess-cat voice! Cheerful musical sparkle, warm enchanted wonder, clear kid-friendly rhythm, and joyful animated excitement—never monotone or formal.',
+  },
+  buddy: {
+    voice: 'Puck',
+    style:
+      'Super fun, bouncy, goofy Pixar cartoon adventure buddy! Lively expressive animated voice acting, playful comic surprise, bright smiling energy, and joyful cheering for a 7-year-old best friend.',
+  },
+};
+
 const CAT_VOICE_PROFILES: Record<string, { voice: string; style: string }> = {
   brightheart: {
     voice: 'Zephyr',
     style:
-      'Brave, gentle, super-warm cartoon best friend chatting happily with a 7-year-old girl named Jessica. Natural smiling human rhythm, cozy storytelling warmth, genuine encouragement and playful spark—never stiff, formal, or announcer-like.',
+      'Adorable, sparkling, sweet young animated cartoon kitty heroine from a Pixar movie chatting with her 7-year-old best friend Jessica! Bright youthful pitch, musical cheerful melody, playful giggling charm, and cozy storybook warmth—never stiff, adult, or announcer-like.',
   },
   cloudtail: {
     voice: 'Puck',
     style:
-      'Cheerful, fluffy, enthusiastic cartoon buddy cheering on his best friend Jessica. Warm natural human voice, playful humor and bright energy—never stiff or announcer-like.',
+      'Fluffy, bouncy, super-cheerful young cartoon kitty buddy from a kids animated movie! Playful humor, bright sparkling excitement, and expressive cartoon energy.',
   },
   firestar: {
     voice: 'Puck',
     style:
-      'Playful, lively, heroic cartoon buddy chatting casually with a 7-year-old best friend. Natural relaxed human rhythm, bright smile, genuine curiosity and excitement—never stiff, formal, or announcer-like.',
+      'Energetic, heroic, super-fun young cartoon adventure cat from a Pixar animated movie! Bouncy expressive intonation, bright smiling sparkle, playful comic timing, and joyful cheering for a 7-year-old.',
   },
   jayfeather: {
-    voice: 'Charon',
+    voice: 'Puck',
     style:
-      'Clever, calm, friendly older-brother storyteller sharing smart secret math clues with a 7-year-old. Warm conversational human cadence—never robotic.',
+      'Clever, playful young animated cartoon cat detective sharing secret magical clues with a 7-year-old! Lively curious intonation and charming storybook rhythm.',
   },
   silverstream: {
     voice: 'Zephyr',
     style:
-      'Gentle, bubbly, super-warm older sister telling a magical river story to a 7-year-old. Soft smiling human tone, relaxed conversational flow, affectionate and natural—never robotic or teacher-like.',
+      'Magical, bubbly, sweet animated fairytale princess-cat from a Disney cartoon! Sparkling melodic youthful voice, dreamy gentle wonder, and cheerful warmth for a 7-year-old girl.',
   },
   squirrelflight: {
     voice: 'Kore',
     style:
-      'Spirited, upbeat, bubbly cartoon heroine bouncing with joyful energy while explaining fun math tricks to a 7-year-old. Expressive natural human voice—never stiff.',
+      'Spirited, peppy, super-bubbly young cartoon heroine bouncing with joyful Pixar-movie energy! Bright musical voice and playful animated excitement.',
   },
   leafpool: {
     voice: 'Kore',
     style:
-      'Cozy, cheerful, warmhearted medicine-cat friend sharing fun woodland secrets with a 7-year-old. Relaxed everyday human cadence, natural warmth and gentle humor—never formal.',
+      'Sweet, cheerful, bubbly animated woodland fairy-cat friend from a kids cartoon! Clear musical youthful tone, cozy playful humor, and warm smiling storytelling.',
   },
   graystripe: {
     voice: 'Puck',
     style:
-      'Funny, warm, loyal cartoon explorer sharing exciting hidden clues with a 7-year-old. Expressive natural human inflection, lively pauses, warm and approachable—never monotone.',
+      'Funny, goofy, lovable Pixar cartoon best-friend cat sharing exciting secret clues! Playful animated reactions, bouncy cheerful rhythm, and warm comic giggles.',
   },
   bluestar: {
     voice: 'Kore',
     style:
-      'Kind, regal, warm storybook mentor telling enchanting StarClan tales to a 7-year-old. Gentle encouraging human tone—never stiff or formal.',
+      'Enchanting, warm, sparkling Disney storybook queen-cat telling magical StarClan tales to a 7-year-old! Melodic gentle animated warmth—never stiff.',
   },
   sandstorm: {
     voice: 'Kore',
     style:
-      'Bright, joyful, encouraging storybook heroine cheering on a 7-year-old friend. Warm authentic human energy, relaxed conversational melody—never stiff or scripted-sounding.',
+      'Peppy, sunny, bright young cartoon adventurer from an animated kids movie! Upbeat musical melody, cheerful high-energy encouragement, and sparkling charm.',
+  },
+  ravenpaw: {
+    voice: 'Puck',
+    style:
+      'Cute, shy-but-excited young cartoon scout kitty sharing neat secret discoveries with a 7-year-old! Sweet expressive animated tone.',
+  },
+  spottedleaf: {
+    voice: 'Zephyr',
+    style:
+      'Sweet, magical, shimmering fairytale star-cat voice from an animated movie! Soft musical youthful sparkle and gentle loving warmth.',
+  },
+  cinderpelt: {
+    voice: 'Kore',
+    style:
+      'Super bubbly, giggly, optimistic young cartoon best-friend cat cheering on a 7-year-old with lively Pixar animation energy!',
+  },
+  brambleclaw: {
+    voice: 'Puck',
+    style:
+      'Friendly, brave, cheerful cartoon adventure big-brother cat guiding a 7-year-old with warm bouncy animated enthusiasm.',
+  },
+  hollyleaf: {
+    voice: 'Kore',
+    style:
+      'Bright, crisp, peppy young cartoon heroine explaining fun math secrets with sparkling animated clarity and cheerful pride.',
+  },
+  lionblaze: {
+    voice: 'Puck',
+    style:
+      'Bold, joyful, bouncy golden cartoon champion cat cheering excitedly for a 7-year-old best friend with bright animated energy!',
+  },
+  dovewing: {
+    voice: 'Zephyr',
+    style:
+      'Sweet, dreamy, bubbly young animated sister-cat sharing sparkling meadow clues with musical fairytale warmth.',
+  },
+  ivypool: {
+    voice: 'Kore',
+    style:
+      'Fearless, playful, peppy cartoon scout heroine helping a 7-year-old outsmart sneaky traps with bright upbeat animated flair!',
+  },
+  crowfeather: {
+    voice: 'Puck',
+    style:
+      'Swift, cool, friendly animated WindClan cartoon cat sharing fast clever shortcuts with lively playful rhythm.',
+  },
+  yellowfang: {
+    voice: 'Kore',
+    style:
+      'Playful, warmhearted, funny cartoon grandma-cat sharing cozy clever secrets with affectionate animated humor.',
+  },
+  alderheart: {
+    voice: 'Puck',
+    style:
+      'Kind, gentle, cute young cartoon medicine-cat friend encouraging a 7-year-old with sweet smiling animated warmth.',
+  },
+  tallstar: {
+    voice: 'Puck',
+    style:
+      'Warm, cheerful, heroic animated storybook leader cat sharing joyful WindClan adventures with clear musical cadence.',
+  },
+  mistystar: {
+    voice: 'Zephyr',
+    style:
+      'Graceful, sparkling, sweet animated RiverClan fairy-cat chatting warmly with a 7-year-old in a bright storybook voice.',
+  },
+  crookedstar: {
+    voice: 'Puck',
+    style:
+      'Big-hearted, cheerful, playful cartoon hero cat cheering joyfully for a 7-year-old friend with warm animated energy.',
   },
 };
 
-// Dedicated v1beta client required for Gemini 3.8 TTS speechMetadata/speechConfig
-const ttsAi = new GoogleGenAI({
+// Dedicated module-scope v1beta client required for Gemini 3.8 TTS Interactions API
+const audioAi = new GoogleGenAI({
   apiKey: process.env.GEMINI_API_KEY,
   apiVersion: 'v1beta',
   httpOptions: {
@@ -77,7 +166,7 @@ const ttsAi = new GoogleGenAI({
   },
 });
 
-// Persistent disk + bounded memory WAV cache so repeated plays never consume API quota
+// Persistent disk + bounded memory WAV cache so repeated plays are instantaneous and never burn quota
 const DISK_CACHE_DIR = path.resolve(__dirname, '.tts-cache');
 try {
   fs.mkdirSync(DISK_CACHE_DIR, { recursive: true });
@@ -86,13 +175,30 @@ try {
 }
 
 const ttsCache = new Map<string, Buffer>();
-const MAX_CACHE_ENTRIES = 160;
+const MAX_CACHE_ENTRIES = 220;
 
-// Separate cooldown tracking per TTS model so we automatically failover across both quotas!
+// Short cooldown per TTS model (45s) so transient per-minute RPM spikes recover rapidly without trapping users in browser TTS
 const modelCooldownUntil: Record<string, number> = {
   'gemini-3.8-flash-tts': 0,
   'gemini-3.8-flash-lite-tts': 0,
 };
+
+// In-flight deduplication + gentle upstream pacer so rapid scene+prefetch calls never burst-collide
+const inFlightRequests = new Map<string, Promise<Buffer | null>>();
+let paceTail: Promise<void> = Promise.resolve();
+let lastUpstreamCallAt = 0;
+
+function paceUpstreamCall(): Promise<void> {
+  const next = paceTail.then(async () => {
+    const gap = Date.now() - lastUpstreamCallAt;
+    if (gap < 650) {
+      await new Promise((r) => setTimeout(r, 650 - gap));
+    }
+    lastUpstreamCallAt = Date.now();
+  });
+  paceTail = next.catch(() => {});
+  return next;
+}
 
 function cacheSet(key: string, value: Buffer) {
   if (ttsCache.size >= MAX_CACHE_ENTRIES) {
@@ -114,7 +220,7 @@ function readCachedWav(cacheKey: string): Buffer | null {
     const diskPath = getDiskCachePath(cacheKey);
     if (fs.existsSync(diskPath)) {
       const buf = fs.readFileSync(diskPath);
-      if (buf.length > 44) {
+      if (buf.length > 44 && buf.subarray(0, 4).toString('ascii') === 'RIFF') {
         cacheSet(cacheKey, buf);
         return buf;
       }
@@ -154,14 +260,17 @@ function normalizeForSpeech(input: string): string {
 }
 
 /**
- * Adds subtle natural human vocal warmth cues supported by flagship gemini-3.8-flash-tts
+ * Adds lively Pixar-cartoon expressive vocal cues supported by flagship gemini-3.8-flash-tts
  */
-function enrichForExpressiveTts(text: string): string {
+function enrichForCartoonActing(text: string): string {
   return text
     .replace(/\bYay!/g, '<laugh> Yay!')
-    .replace(/\bUh oh!/g, '<gasp> Uh oh!')
-    .replace(/\bWhoa!/g, '<gasp> Whoa!')
-    .replace(/\bWatch out\b/g, '<breath> Watch out');
+    .replace(/\bPurr-fect!/gi, '<laugh> Purr-fect!')
+    .replace(/\bWoohoo!/gi, '<laugh> Woohoo!')
+    .replace(/\bUh oh!/gi, '<gasp> Uh oh!')
+    .replace(/\bWhoa!/gi, '<gasp> Whoa!')
+    .replace(/\bWatch out\b/g, '<gasp> Watch out')
+    .replace(/\bPop!/g, '<gasp> Pop!');
 }
 
 function isQuotaError(err: unknown): boolean {
@@ -174,44 +283,53 @@ function isQuotaError(err: unknown): boolean {
   );
 }
 
-async function generateWithModel(
+/**
+ * Generates a complete studio RIFF WAV file via the official Gemini 3.8 TTS Interactions API.
+ */
+async function generateWithInteractionsTts(
   model: 'gemini-3.8-flash-tts' | 'gemini-3.8-flash-lite-tts',
   spokenText: string,
   voiceName: string,
   style: string,
 ): Promise<Buffer | null> {
+  await paceUpstreamCall();
+
   const finalText =
     model === 'gemini-3.8-flash-tts'
-      ? enrichForExpressiveTts(spokenText)
+      ? enrichForCartoonActing(spokenText)
       : spokenText;
 
-  const response = await ttsAi.models.generateContent({
+  const interaction = await audioAi.interactions.create({
     model,
-    contents: [
+    input: [
       {
-        role: 'user',
-        parts: [
+        type: 'text',
+        text: finalText,
+        annotations: [
           {
-            text: finalText,
-            speechMetadata: { style },
+            type: 'speech_metadata',
+            style,
           },
         ],
       },
     ],
-    config: {
-      responseModalities: ['AUDIO'],
-      speechConfig: {
-        voiceConfig: {
-          prebuiltVoiceConfig: { voiceName },
+    response_format: { type: 'audio' },
+    generation_config: {
+      speech_config: [
+        {
+          language: 'en-US',
+          voice: voiceName,
         },
-      },
+      ],
     },
+    store: false,
   });
 
-  const base64Audio =
-    response.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
-  if (!base64Audio) return null;
-  return Buffer.from(base64Audio, 'base64');
+  const audio = interaction.output_audio;
+  if (!audio?.data) return null;
+  const wavBuf = Buffer.from(audio.data, 'base64');
+  if (wavBuf.length <= 44) return null;
+  return wavBuf;
 }
 
 async function startServer() {
@@ -236,20 +354,26 @@ async function startServer() {
 
       const spokenText = normalizeForSpeech(rawText);
       const catId = typeof req.body?.catId === 'string' ? req.body.catId : '';
+      const rawPreset = typeof req.body?.voicePreset === 'string' ? req.body.voicePreset : 'auto';
+      const voicePreset = ALLOWED_PRESETS.has(rawPreset) ? rawPreset : 'auto';
+
+      const presetProfile = voicePreset !== 'auto' ? PRESET_VOICE_PROFILES[voicePreset] : undefined;
       const catProfile = CAT_VOICE_PROFILES[catId];
+      const activeProfile = presetProfile ?? catProfile;
 
       const requestedVoice =
         typeof req.body?.voice === 'string' && ALLOWED_VOICES.has(req.body.voice)
           ? req.body.voice
-          : catProfile?.voice ?? 'Zephyr';
+          : activeProfile?.voice ?? 'Zephyr';
 
       const style =
         typeof req.body?.style === 'string' && req.body.style.trim().length > 0
-          ? req.body.style.trim().slice(0, 220)
-          : catProfile?.style ??
-            'Playful, warm, relaxed human storybook friend chatting naturally with a 7-year-old girl—never stiff, formal, or robotic.';
+          ? req.body.style.trim().slice(0, 260)
+          : activeProfile?.style ??
+            PRESET_VOICE_PROFILES.kitty.style;
 
-      const cacheKey = `v2::${requestedVoice}::${catId || 'default'}::${spokenText}`;
+      // v3 cache namespace ensures all lessons receive the brand-new sparkling Pixar cartoon voices!
+      const cacheKey = `v3::${voicePreset}::${requestedVoice}::${catId || 'default'}::${spokenText}`;
       const cached = readCachedWav(cacheKey);
       if (cached) {
         res.setHeader('Content-Type', 'audio/wav');
@@ -258,45 +382,62 @@ async function startServer() {
         return;
       }
 
-      // Prefer flagship expressive gemini-3.8-flash-tts for cartoon lessons,
-      // and automatically failover to gemini-3.8-flash-lite-tts if one model hits daily quota!
-      const isCartoon = req.body?.mode === 'cartoon';
-      const modelOrder: Array<'gemini-3.8-flash-tts' | 'gemini-3.8-flash-lite-tts'> =
-        isCartoon
-          ? ['gemini-3.8-flash-tts', 'gemini-3.8-flash-lite-tts']
-          : ['gemini-3.8-flash-lite-tts', 'gemini-3.8-flash-tts'];
-
-      const now = Date.now();
-      let wavBuffer: Buffer | null = null;
-      let hitQuotaOnAll = true;
+      let pending = inFlightRequests.get(cacheKey);
+      let hitQuotaOnAll = false;
       let lastError = 'TTS generation failed';
 
-      for (const model of modelOrder) {
-        if (now < (modelCooldownUntil[model] ?? 0)) {
-          continue;
-        }
-        try {
-          wavBuffer = await generateWithModel(model, spokenText, requestedVoice, style);
-          if (wavBuffer) {
-            hitQuotaOnAll = false;
-            break;
+      if (!pending) {
+        pending = (async () => {
+          const isCartoon = req.body?.mode === 'cartoon';
+          const modelOrder: Array<'gemini-3.8-flash-tts' | 'gemini-3.8-flash-lite-tts'> =
+            isCartoon
+              ? ['gemini-3.8-flash-tts', 'gemini-3.8-flash-lite-tts']
+              : ['gemini-3.8-flash-lite-tts', 'gemini-3.8-flash-tts'];
+
+          const now = Date.now();
+          let allSkippedOrQuota = true;
+
+          for (const model of modelOrder) {
+            if (now < (modelCooldownUntil[model] ?? 0)) {
+              continue;
+            }
+            try {
+              const buf = await generateWithInteractionsTts(
+                model,
+                spokenText,
+                requestedVoice,
+                style,
+              );
+              if (buf) {
+                writeCachedWav(cacheKey, buf);
+                return buf;
+              }
+            } catch (err) {
+              lastError = err instanceof Error ? err.message : String(err);
+              if (isQuotaError(err)) {
+                modelCooldownUntil[model] = Date.now() + 45 * 1000;
+                console.warn(`[TTS Quota] ${model} hit rate limit; trying fallback model.`);
+                continue;
+              }
+              allSkippedOrQuota = false;
+              console.error(`[TTS Error - ${model}]`, lastError);
+            }
           }
-        } catch (err) {
-          lastError = err instanceof Error ? err.message : String(err);
-          if (isQuotaError(err)) {
-            modelCooldownUntil[model] = Date.now() + 10 * 60 * 1000;
-            console.warn(`[TTS Quota] ${model} quota reached; trying fallback model.`);
-            continue;
-          }
-          hitQuotaOnAll = false;
-          console.error(`[TTS Error - ${model}]`, lastError);
-        }
+
+          hitQuotaOnAll = allSkippedOrQuota;
+          return null;
+        })().finally(() => {
+          inFlightRequests.delete(cacheKey);
+        });
+        inFlightRequests.set(cacheKey, pending);
       }
+
+      const wavBuffer = await pending;
 
       if (!wavBuffer) {
         if (hitQuotaOnAll) {
           res.status(429).json({
-            error: 'Daily Gemini TTS quota reached.',
+            error: 'Gemini TTS rate limit reached briefly.',
             quotaExceeded: true,
           });
           return;
@@ -304,8 +445,6 @@ async function startServer() {
         res.status(502).json({ error: lastError });
         return;
       }
-
-      writeCachedWav(cacheKey, wavBuffer);
 
       res.setHeader('Content-Type', 'audio/wav');
       res.setHeader('Cache-Control', 'public, max-age=86400');

@@ -16,10 +16,15 @@ import {
   StoryMode,
 } from './types';
 import {
+  applyCatCareAction,
+  awardThreeQuestionBonus,
+  claimDailyQuestReward,
   createDefaultProgress,
   getActiveCat,
   getWeakestSkill,
   loadProgress,
+  openStarClanChest,
+  recordCartoonWatched,
   recordMockResult,
   recordQuestionAttempt,
   saveProgress,
@@ -61,11 +66,12 @@ export default function App() {
   ) => {
     unlockAudio();
     stopSpeaking();
+    const hasWatched = progress.watchedLessons.includes(skillId);
     setExperience({
       type: 'lesson',
       key: Date.now(),
       skillId,
-      initialStage,
+      initialStage: hasWatched ? initialStage : 'video',
     });
   };
 
@@ -124,14 +130,11 @@ export default function App() {
   };
 
   const handleMarkWatched = (skillId: SkillId) => {
-    setProgress((prev) => {
-      if (prev.watchedLessons.includes(skillId)) return prev;
-      return {
-        ...prev,
-        stars: prev.stars + 1,
-        watchedLessons: [...prev.watchedLessons, skillId],
-      };
-    });
+    setProgress((prev) => recordCartoonWatched(prev, skillId));
+  };
+
+  const handleThreeQuestionBonus = () => {
+    setProgress((prev) => awardThreeQuestionBonus(prev));
   };
 
   const handleReplaySession = () => {
@@ -173,6 +176,23 @@ export default function App() {
 
   const handleSelectTheme = (activeThemeId: CampThemeId) => {
     setProgress((prev) => ({ ...prev, activeThemeId }));
+  };
+
+  const handleClaimDailyQuest = (questId: string) => {
+    setProgress((prev) => claimDailyQuestReward(prev, questId));
+  };
+
+  const handleCatCare = (catId: string, actionId: string) => {
+    setProgress((prev) => applyCatCareAction(prev, catId, actionId));
+  };
+
+  const handleOpenChest = () => {
+    const result = openStarClanChest(progress);
+    setProgress(result.nextProgress);
+    return {
+      wonStickerId: result.wonStickerId,
+      bonusTreats: result.bonusTreats,
+    };
   };
 
   const handleChangeStoryMode = (storyMode: StoryMode) => {
@@ -309,6 +329,7 @@ export default function App() {
             hasWatched={progress.watchedLessons.includes(experience.skillId)}
             onToggleSound={handleToggleSound}
             onMarkWatched={handleMarkWatched}
+            onThreeQuestionBonus={handleThreeQuestionBonus}
             onRecordAttempt={handleRecordAttempt}
             onSelectAnotherLesson={(s) => startLesson(s, 'video')}
             onExit={() => {
@@ -329,6 +350,8 @@ export default function App() {
             soundEnabled={progress.soundEnabled}
             stars={progress.stars}
             streak={progress.streak}
+            minQuestionsGoal={experience.mode === 'mock' ? 0 : 3}
+            onMinGoalReached={handleThreeQuestionBonus}
             onRecordAttempt={handleRecordAttempt}
             onCompleteMock={handleCompleteMock}
             onSprintFinished={handleSprintFinished}
@@ -350,6 +373,9 @@ export default function App() {
             onSelectCat={handleSelectCat}
             onSelectAccessory={handleSelectAccessory}
             onSelectTheme={handleSelectTheme}
+            onClaimDailyQuest={handleClaimDailyQuest}
+            onCatCare={handleCatCare}
+            onOpenChest={handleOpenChest}
             onChangeStoryMode={handleChangeStoryMode}
             onToggleSound={handleToggleSound}
           />

@@ -16,6 +16,7 @@ import {
   VerticalTablePlotVisualData,
 } from '../types';
 import { StackedFraction } from './MathVisuals';
+import { RealUSMoneySet } from './RealUSCurrency';
 
 /* ============================================================================
    1. QUESTION VISUAL RENDERERS (MATCHING ALL 12 NEW i-READY SCREENSHOTS)
@@ -621,78 +622,7 @@ function MiniNumberLineChoice({
 }
 
 function MoneySetChoice({ coins }: { coins: CoinSpec }) {
-  const bills = Array.from({ length: coins.bills1 ?? 0 });
-  const quarters = Array.from({ length: coins.quarters ?? 0 });
-  const dimes = Array.from({ length: coins.dimes ?? 0 });
-  const nickels = Array.from({ length: coins.nickels ?? 0 });
-  const pennies = Array.from({ length: coins.pennies ?? 0 });
-
-  return (
-    <div className="flex flex-wrap items-center gap-2 py-1">
-      {bills.map((_, i) => (
-        <div
-          key={`b_${i}`}
-          className="w-20 h-10 rounded-md bg-[#DCFCE7] border-2 border-[#166534] flex items-center justify-between px-2 shadow-xs"
-        >
-          <span className="font-math text-[10px] font-bold text-[#14532D]">1</span>
-          <span className="font-math text-sm font-extrabold text-[#14532D] bg-[#BBF7D0] px-1.5 rounded-full">
-            $1
-          </span>
-          <span className="font-math text-[10px] font-bold text-[#14532D]">1</span>
-        </div>
-      ))}
-      {quarters.map((_, i) => (
-        <div
-          key={`q_${i}`}
-          title="Quarter (25¢)"
-          className="w-11 h-11 rounded-full bg-[#E2E8F0] border-2 border-[#64748B] flex flex-col items-center justify-center shadow-xs"
-        >
-          <span className="font-math text-[11px] font-extrabold text-[#1E293B] leading-none">
-            25¢
-          </span>
-          <span className="text-[8px] font-bold text-[#475569] leading-none mt-0.5">
-            Q
-          </span>
-        </div>
-      ))}
-      {dimes.map((_, i) => (
-        <div
-          key={`d_${i}`}
-          title="Dime (10¢)"
-          className="w-8 h-8 rounded-full bg-[#F1F5F9] border-2 border-[#64748B] flex items-center justify-center shadow-xs"
-        >
-          <span className="font-math text-[10px] font-extrabold text-[#1E293B]">
-            10¢
-          </span>
-        </div>
-      ))}
-      {nickels.map((_, i) => (
-        <div
-          key={`n_${i}`}
-          title="Nickel (5¢)"
-          className="w-10 h-10 rounded-full bg-[#E5E7EB] border-2 border-[#6B7280] flex flex-col items-center justify-center shadow-xs"
-        >
-          <span className="font-math text-[11px] font-extrabold text-[#1E293B] leading-none">
-            5¢
-          </span>
-          <span className="text-[8px] font-bold text-[#475569] leading-none mt-0.5">
-            N
-          </span>
-        </div>
-      ))}
-      {pennies.map((_, i) => (
-        <div
-          key={`p_${i}`}
-          title="Penny (1¢)"
-          className="w-9 h-9 rounded-full bg-[#FDBA74] border-2 border-[#C2410C] flex items-center justify-center shadow-xs"
-        >
-          <span className="font-math text-[11px] font-extrabold text-[#7C2D12]">
-            1¢
-          </span>
-        </div>
-      ))}
-    </div>
-  );
+  return <RealUSMoneySet coins={coins} size="md" />;
 }
 
 function LiquidObjectChoice({

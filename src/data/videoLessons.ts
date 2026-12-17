@@ -11,6 +11,14 @@ export interface VideoScene {
   captionZh: string;
 }
 
+export interface VideoPawCheck {
+  questionEn: string;
+  options: string[];
+  correctIndex: number;
+  hintEn: string;
+  cheerEn: string;
+}
+
 export interface ConceptVideoLesson {
   skillId: SkillId;
   lessonNum: string;
@@ -21,6 +29,7 @@ export interface ConceptVideoLesson {
   subtitleZh: string;
   formulaRuleEn: string;
   formulaRuleZh: string;
+  pawCheck: VideoPawCheck;
   scenes: VideoScene[];
 }
 
@@ -35,6 +44,13 @@ export const CONCEPT_VIDEO_LESSONS: Record<SkillId, ConceptVideoLesson> = {
     subtitleZh: '打开 2 个大饼干盒，数出 8 个小袋子，再把 80 块饼干平均装进去！',
     formulaRuleEn: '2 boxes × 4 pouches × ? = 80  →  8 pouches × 10 = 80',
     formulaRuleZh: '2 大盒 × 每盒 4 小袋 × ? = 80  →  一共 8 小袋，每袋 10 块！',
+    pawCheck: {
+      questionEn: '2 boxes each hold 4 pouches. Which sign counts ALL the pouches?',
+      options: ['4 × 2 = 8 pouches', '4 ÷ 2 = 2 pouches', '4 − 2 = 2 pouches'],
+      correctIndex: 0,
+      hintEn: 'Peek inside both boxes! 4 pouches in Box 1 and 4 in Box 2 makes MORE pouches — multiply 4 × 2!',
+      cheerEn: 'Purr-fect! 4 × 2 = 8 pouches, so 8 × 10 = 80 crackers!',
+    },
     scenes: [
       {
         id: 'me_1',
@@ -97,6 +113,13 @@ export const CONCEPT_VIDEO_LESSONS: Record<SkillId, ConceptVideoLesson> = {
     subtitleZh: '看小方块怎么一圈圈长大：每次多加一条“L形金边”，轻松看懂 +3、+5、+7、+9、+11！',
     formulaRuleEn: 'Jumps grow by +2 each step: +3, +5, +7, +9 → next is 25 + 11!',
     formulaRuleZh: '每长大一圈多加的方块依次是 +3、+5、+7、+9 → 下一圈是 25 + 11！',
+    pawCheck: {
+      questionEn: 'The golden rims grew +3, +5, +7, +9. What comes right after +9?',
+      options: ['+10', '+11', '× 6'],
+      correctIndex: 1,
+      hintEn: 'Each new rim adds 2 MORE tiles than the last one! 9 + 2 = 11!',
+      cheerEn: 'Brilliant! +11 is next, so 25 + 11 = 36!',
+    },
     scenes: [
       {
         id: 'mp_1',
@@ -159,6 +182,13 @@ export const CONCEPT_VIDEO_LESSONS: Record<SkillId, ConceptVideoLesson> = {
     subtitleZh: '看 5 周金币叮咚落进新罐子，再把旧存钱罐和它倒在一起，再也不会忘加原本的钱！',
     formulaRuleEn: 'Step 1: $8 × 5 = $40 new  ·  Step 2: $24 old + $40 new = $64',
     formulaRuleZh: '第1步：新存 $8 × 5 = $40  ·  第2步：旧罐 $24 + 新罐 $40 = $64！',
+    pawCheck: {
+      questionEn: 'After saving $40 in the new gold jar, what must we do next?',
+      options: ['Stop at $40', 'Pour in the old $24 jar ($24 + $40)', 'Multiply $24 × 5'],
+      correctIndex: 1,
+      hintEn: 'Don’t leave the old green jar behind! Pour BOTH jars together by adding $24 + $40!',
+      cheerEn: 'Yes! $24 old + $40 new = $64 altogether!',
+    },
     scenes: [
       {
         id: 'ts_1',
@@ -221,6 +251,13 @@ export const CONCEPT_VIDEO_LESSONS: Record<SkillId, ConceptVideoLesson> = {
     subtitleZh: '32 个格子的货架已经摆满 24 个放大镜，只剩 1 排 8 个空格，正好 1 包填满！',
     formulaRuleEn: 'Step 1: 32 − 24 = 8 empty spots  ·  Step 2: 8 ÷ 8 = 1 pack!',
     formulaRuleZh: '第1步：32 − 24 = 剩 8 个空格  ·  第2步：8 ÷ 每包 8 个 = 买 1 包！',
+    pawCheck: {
+      questionEn: 'The teacher needs 8 more lenses, and each pack holds 8. How many PACKS does she buy?',
+      options: ['1 pack', '8 packs', '32 packs'],
+      correctIndex: 0,
+      hintEn: 'Careful! 8 is the number of lenses. One single pack ALREADY holds all 8 lenses!',
+      cheerEn: 'Spot on! 8 ÷ 8 = 1 pack fills every empty spot!',
+    },
     scenes: [
       {
         id: 'tp_1',
@@ -283,6 +320,13 @@ export const CONCEPT_VIDEO_LESSONS: Record<SkillId, ConceptVideoLesson> = {
     subtitleZh: '看一根根小胡萝卜飞到 6 个盘子里，亲眼数出盘子外面多出来的 5 根！',
     formulaRuleEn: '6 plates × 7 carrots = 42 on plates  →  47 − 42 = 5 LEFT OVER!',
     formulaRuleZh: '6 个盘子 × 每盘 7 根 = 分掉 42 根  →  47 − 42 = 剩下 5 根！',
+    pawCheck: {
+      questionEn: '7 carrots sit ON each plate, and 5 wiggle outside. When asked “how many LEFT OVER?”, which number wins?',
+      options: ['7 carrots', '5 carrots', '6 plates'],
+      correctIndex: 1,
+      hintEn: '7 is inside each plate — LEFT OVER means the extra ones wiggling outside!',
+      cheerEn: 'Meow-velous! 5 carrots are LEFT OVER outside the plates!',
+    },
     scenes: [
       {
         id: 'rs_1',
@@ -345,6 +389,13 @@ export const CONCEPT_VIDEO_LESSONS: Record<SkillId, ConceptVideoLesson> = {
     subtitleZh: '',
     formulaRuleEn: 'Tens 0–4 → Roll Down · Tens 5–9 → Climb Up · 700 − 300 = 400',
     formulaRuleZh: '',
+    pawCheck: {
+      questionEn: 'On the Rounding Hill between 700 and 800, where does 718 roll?',
+      options: ['Down to 700', 'Up to 800', 'Stays at 750'],
+      correctIndex: 0,
+      hintEn: 'Look at the tens digit of 718: it is 1 (below 750), so it rolls back down!',
+      cheerEn: 'Whoosh! 718 rolls right down to 700!',
+    },
     scenes: [
       {
         id: 'er_1',
@@ -403,6 +454,13 @@ export const CONCEPT_VIDEO_LESSONS: Record<SkillId, ConceptVideoLesson> = {
     subtitleZh: '',
     formulaRuleEn: 'Number Line: 3 × 4 = 12 → 12/4  ·  Choices: Top ÷ Bottom (8 ÷ 2 = 4)',
     formulaRuleZh: '',
+    pawCheck: {
+      questionEn: 'How many full pies do 8 half-pies (8/2) snap together to make?',
+      options: ['2 full pies', '4 full pies', '8 full pies'],
+      correctIndex: 1,
+      hintEn: 'Use the Top ÷ Bottom trick! 8 ÷ 2 = 4 full pies!',
+      cheerEn: 'Splash-tastic! 8/2 = 8 ÷ 2 = 4 whole pies!',
+    },
     scenes: [
       {
         id: 'fw_1',
@@ -461,6 +519,13 @@ export const CONCEPT_VIDEO_LESSONS: Record<SkillId, ConceptVideoLesson> = {
     subtitleZh: '',
     formulaRuleEn: '4/12 = 1/3 · 1/8 sits between 0 & 1 · 2/6 = 1/3 · 2 5/12 = 29/12',
     formulaRuleZh: '',
+    pawCheck: {
+      questionEn: 'Because 1/8 is smaller than 1 whole cookie, which number line holds 1/8?',
+      options: ['0 to 1', '0 to 8', '0 to 18'],
+      correctIndex: 0,
+      hintEn: 'Remember the cookie! 1/8 is LESS than 1 whole, so it lives between 0 and 1!',
+      cheerEn: 'Yay! 1/8 lives right between 0 and 1 (just 1 tiny hop)!',
+    },
     scenes: [
       {
         id: 'fa_1',
@@ -519,6 +584,13 @@ export const CONCEPT_VIDEO_LESSONS: Record<SkillId, ConceptVideoLesson> = {
     subtitleZh: '',
     formulaRuleEn: 'Rectangle = Parallelogram · Square = Rhombus too · Cube & Prism = 12 edges',
     formulaRuleZh: '',
+    pawCheck: {
+      questionEn: 'How many straight edges does a 3D cube or tissue-box prism have?',
+      options: ['6 edges', '8 edges', '12 edges'],
+      correctIndex: 2,
+      hintEn: 'Count the 3 teams of 4! 4 roof + 4 floor + 4 upright walls = 12 edges!',
+      cheerEn: 'Awesome! 4 + 4 + 4 = 12 straight edges!',
+    },
     scenes: [
       {
         id: 'gs_1',
@@ -577,6 +649,13 @@ export const CONCEPT_VIDEO_LESSONS: Record<SkillId, ConceptVideoLesson> = {
     subtitleZh: '',
     formulaRuleEn: '1 match in table = 1 dot/X · “7 or longer” = count 7 AND everything to its right!',
     formulaRuleZh: '',
+    pawCheck: {
+      questionEn: 'When a question asks for leaves “7 inches OR LONGER”, which numbers do we count?',
+      options: ['Only 7', '7, 8, and 9', 'Only 4 and 6'],
+      correctIndex: 1,
+      hintEn: 'Remember the glowing green fence before 7! Count 7 AND every column to its right!',
+      cheerEn: 'Sharp eyes! 7, 8, and 9 together give 4 + 3 + 1 = 8 leaves!',
+    },
     scenes: [
       {
         id: 'lp_1',
@@ -635,6 +714,13 @@ export const CONCEPT_VIDEO_LESSONS: Record<SkillId, ConceptVideoLesson> = {
     subtitleZh: '',
     formulaRuleEn: 'Small drink/soup = mL · Big pool/tub = L · Paperclip = 1 g · Bike ≈ 10 kg',
     formulaRuleZh: '',
+    pawCheck: {
+      questionEn: 'Which one is best measured in milliliters (mL) because it holds LESS than 1 big water bottle?',
+      options: ['Grape Juice Box', 'Kiddie Pool', 'Garden Birdbath'],
+      correctIndex: 0,
+      hintEn: 'A kiddie pool and birdbath hold MANY big liters — pick the small drink!',
+      cheerEn: 'Purr-fect! A grape juice box (and small soup bowl) uses milliliters (mL)!',
+    },
     scenes: [
       {
         id: 'mu_1',
@@ -693,6 +779,13 @@ export const CONCEPT_VIDEO_LESSONS: Record<SkillId, ConceptVideoLesson> = {
     subtitleZh: '',
     formulaRuleEn: 'Quarter 25¢ · Dime 10¢ · Nickel 5¢ · Penny 1¢ · Count UP to $2 or $5!',
     formulaRuleZh: '',
+    pawCheck: {
+      questionEn: 'Miguel’s magazine is $3.35 and he pays with a $5 bill. How much change does he get?',
+      options: ['$1.65', '$2.65', '65¢'],
+      correctIndex: 0,
+      hintEn: 'Count UP! +65¢ reaches $4.00, then +$1 bill reaches $5.00 → $1.65!',
+      cheerEn: 'Cha-ching! +65¢ to $4.00, plus $1.00 to $5.00 = $1.65 change!',
+    },
     scenes: [
       {
         id: 'mc_1',

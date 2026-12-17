@@ -11,6 +11,9 @@ import {
   ChevronLeft,
   ChevronRight,
   Sparkles,
+  Lock,
+  CheckCircle2,
+  Gift,
 } from 'lucide-react';
 import { CAT_COMPANIONS } from '../data/companions';
 import {
@@ -20,8 +23,14 @@ import {
 } from '../data/videoLessons';
 import { SkillId } from '../types';
 import {
+  CartoonVoicePreset,
+  getCartoonVoicePreset,
+  playCorrectSound,
   playSceneChime,
+  playTryAgainSound,
+  playVictorySound,
   prefetchNarration,
+  setCartoonVoicePreset,
   speakNarration,
   stopSpeaking,
   unlockAudio,
@@ -29,8 +38,16 @@ import {
 import { KidMathCartoonStage } from './KidMathCartoons';
 import { ForestCartoonBackdrop } from './CartoonCatActors';
 
+const CARTOON_VOICE_OPTIONS: Array<{ id: CartoonVoicePreset; label: string }> = [
+  { id: 'auto', label: 'Cat Cast' },
+  { id: 'kitty', label: 'Sweet Kitty' },
+  { id: 'fairy', label: 'Fairy Voice' },
+  { id: 'buddy', label: 'Funny Pal' },
+];
+
 interface ConceptVideoPlayerProps {
   skillId: SkillId;
+  hasWatched: boolean;
   soundEnabled: boolean;
   onToggleSound: () => void;
   onVideoFinished: () => void;
@@ -39,6 +56,7 @@ interface ConceptVideoPlayerProps {
 
 export function ConceptVideoPlayer({
   skillId,
+  hasWatched,
   soundEnabled,
   onToggleSound,
   onVideoFinished,
@@ -51,19 +69,29 @@ export function ConceptVideoPlayer({
 
   const [isPlaying, setIsPlaying] = useState(true);
   const [sceneIdx, setSceneIdx] = useState(0);
+  const [maxUnlockedSceneIdx, setMaxUnlockedSceneIdx] = useState(
+    hasWatched ? lesson.scenes.length - 1 : 0,
+  );
   const [sceneElapsed, setSceneElapsed] = useState(0);
   const [sceneDurationSec, setSceneDurationSec] = useState(
     lesson.scenes[0]?.durationSec ?? 10,
   );
   const [hasFinished, setHasFinished] = useState(false);
+  const [pawCheckPassed, setPawCheckPassed] = useState(false);
+  const [pawCheckWrongIdx, setPawCheckWrongIdx] = useState<number | null>(null);
   const [autoplayBlocked, setAutoplayBlocked] = useState(false);
   const [voiceLoading, setVoiceLoading] = useState(false);
   const [voiceActive, setVoiceActive] = useState(false);
+  const [voicePreset, setVoicePresetState] = useState<CartoonVoicePreset>(() =>
+    getCartoonVoicePreset(),
+  );
   const [playNonce, setPlayNonce] = useState(0);
 
   const voiceDoneRef = useRef<boolean>(false);
   const voiceDoneElapsedRef = useRef<number | null>(null);
   const currentScene = lesson.scenes[sceneIdx];
+
+  const canSkipFreely = hasWatched || pawCheckPassed;
 
   const prevScenesSec = lesson.scenes
     .slice(0, sceneIdx)
@@ -82,9 +110,12 @@ export function ConceptVideoPlayer({
   useEffect(() => {
     stopSpeaking();
     setSceneIdx(0);
+    setMaxUnlockedSceneIdx(hasWatched ? lesson.scenes.length - 1 : 0);
     setSceneElapsed(0);
     setSceneDurationSec(lesson.scenes[0]?.durationSec ?? 10);
     setHasFinished(false);
+    setPawCheckPassed(false);
+    setPawCheckWrongIdx(null);
     setIsPlaying(true);
     setAutoplayBlocked(false);
     setVoiceLoading(false);
@@ -92,7 +123,22 @@ export function ConceptVideoPlayer({
     voiceDoneRef.current = false;
     voiceDoneElapsedRef.current = null;
     setPlayNonce((n) => n + 1);
-  }, [skillId, lesson.scenes]);
+  }, [skillId, lesson.scenes, hasWatched]);
+
+  // Read Paw-Check question aloud cheerfully when the final scene finishes
+  useEffect(() => {
+    if (!hasFinished || pawCheckPassed || !soundEnabled) return;
+    const t = window.setTimeout(() => {
+      void speakNarration(
+        `Quick Paw-Check! ${lesson.pawCheck.questionEn}`,
+        'en',
+        1.0,
+        {},
+        { catId: lesson.mentorCatId, mode: 'cartoon' },
+      );
+    }, 300);
+    return () => window.clearTimeout(t);
+  }, [hasFinished, pawCheckPassed, soundEnabled, lesson.pawCheck.questionEn, lesson.mentorCatId]);
 
   // Single authoritative narration effect — zero double-triggers or race conditions
   useEffect(() => {
@@ -114,6 +160,7 @@ export function ConceptVideoPlayer({
     }
 
     let cancelled = false;
+    let prefetchTimer: number | null = null;
     voiceDoneRef.current = false;
     voiceDoneElapsedRef.current = null;
     setVoiceLoading(true);
@@ -135,13 +182,18 @@ export function ConceptVideoPlayer({
           if (actualDuration && Number.isFinite(actualDuration) && actualDuration > 1) {
             setSceneDurationSec(Math.max(4.5, actualDuration));
           }
-          // Gently prefetch ONLY the very next scene once the current scene is playing
+          // Gently prefetch ONLY the next scene 2.6s later so upstream TTS stays smoothly paced!
           const nextScene = lesson.scenes[sceneIdx + 1];
           if (nextScene) {
-            prefetchNarration(nextScene.narrationEn, {
-              catId: lesson.mentorCatId,
-              mode: 'cartoon',
-            });
+            prefetchTimer = window.setTimeout(() => {
+              if (!cancelled) {
+                prefetchNarration(nextScene.narrationEn, {
+                  catId: lesson.mentorCatId,
+                  mode: 'cartoon',
+                  voicePreset,
+                });
+              }
+            }, 2600);
           }
         },
         onEnd: () => {
@@ -158,11 +210,12 @@ export function ConceptVideoPlayer({
           setIsPlaying(false);
         },
       },
-      { catId: lesson.mentorCatId, mode: 'cartoon' },
+      { catId: lesson.mentorCatId, mode: 'cartoon', voicePreset },
     );
 
     return () => {
       cancelled = true;
+      if (prefetchTimer !== null) window.clearTimeout(prefetchTimer);
       stopSpeaking();
     };
   }, [
@@ -171,9 +224,11 @@ export function ConceptVideoPlayer({
     skillId,
     sceneIdx,
     soundEnabled,
+    voicePreset,
     playNonce,
     currentScene,
     lesson.scenes,
+    lesson.mentorCatId,
   ]);
 
   // Smooth 100ms cartoon timeline synchronized to real audio duration
@@ -181,20 +236,30 @@ export function ConceptVideoPlayer({
     if (!isPlaying || hasFinished) return;
     if (soundEnabled && voiceLoading) return;
 
+    const advanceScene = () => {
+      if (sceneIdx + 1 < lesson.scenes.length) {
+        const nextIdx = sceneIdx + 1;
+        setMaxUnlockedSceneIdx((m) => Math.max(m, nextIdx));
+        setSceneIdx(nextIdx);
+        return 0;
+      }
+      setMaxUnlockedSceneIdx(lesson.scenes.length - 1);
+      setIsPlaying(false);
+      setHasFinished(true);
+      // If she already watched & passed before, mark watched immediately; otherwise wait for 1-tap Paw-Check!
+      if (hasWatched) {
+        onVideoFinished();
+      }
+      return sceneDurationSec;
+    };
+
     const interval = window.setInterval(() => {
       setSceneElapsed((prev) => {
         const next = prev + 0.1;
 
         if (!soundEnabled) {
           if (next >= currentScene.durationSec) {
-            if (sceneIdx + 1 < lesson.scenes.length) {
-              setSceneIdx((idx) => idx + 1);
-              return 0;
-            }
-            setIsPlaying(false);
-            setHasFinished(true);
-            onVideoFinished();
-            return currentScene.durationSec;
+            return advanceScene();
           }
           return next;
         }
@@ -207,27 +272,13 @@ export function ConceptVideoPlayer({
           const beatElapsed = next - voiceDoneElapsedRef.current >= 0.55;
           const minVisualSeen = next >= Math.min(4.2, sceneDurationSec);
           if (beatElapsed && minVisualSeen) {
-            if (sceneIdx + 1 < lesson.scenes.length) {
-              setSceneIdx((idx) => idx + 1);
-              return 0;
-            }
-            setIsPlaying(false);
-            setHasFinished(true);
-            onVideoFinished();
-            return sceneDurationSec;
+            return advanceScene();
           }
         }
 
         // Real un-clamped safety ceiling so the scene can never get stuck
         if (next >= sceneDurationSec + 5.5) {
-          if (sceneIdx + 1 < lesson.scenes.length) {
-            setSceneIdx((idx) => idx + 1);
-            return 0;
-          }
-          setIsPlaying(false);
-          setHasFinished(true);
-          onVideoFinished();
-          return sceneDurationSec;
+          return advanceScene();
         }
 
         return next;
@@ -238,6 +289,7 @@ export function ConceptVideoPlayer({
   }, [
     isPlaying,
     hasFinished,
+    hasWatched,
     soundEnabled,
     voiceLoading,
     sceneIdx,
@@ -280,6 +332,7 @@ export function ConceptVideoPlayer({
     setSceneIdx(0);
     setSceneElapsed(0);
     setHasFinished(false);
+    setPawCheckWrongIdx(null);
     setAutoplayBlocked(false);
     setIsPlaying(true);
     setPlayNonce((n) => n + 1);
@@ -297,7 +350,23 @@ export function ConceptVideoPlayer({
     setPlayNonce((n) => n + 1);
   };
 
+  const handleChangeVoicePreset = (nextPreset: CartoonVoicePreset) => {
+    unlockAudio();
+    setCartoonVoicePreset(nextPreset);
+    setVoicePresetState(nextPreset);
+    if (!hasFinished && soundEnabled) {
+      stopSpeaking();
+      voiceDoneRef.current = false;
+      voiceDoneElapsedRef.current = null;
+      setSceneElapsed(0);
+      setIsPlaying(true);
+      setPlayNonce((n) => n + 1);
+    }
+  };
+
   const handleJumpChapter = (idx: number) => {
+    const allowedMax = canSkipFreely ? lesson.scenes.length - 1 : maxUnlockedSceneIdx;
+    if (idx > allowedMax) return;
     unlockAudio();
     const clamped = Math.max(0, Math.min(lesson.scenes.length - 1, idx));
     stopSpeaking();
@@ -311,6 +380,38 @@ export function ConceptVideoPlayer({
     setPlayNonce((n) => n + 1);
   };
 
+  const handleSelectPawCheck = (optionIdx: number) => {
+    unlockAudio();
+    if (optionIdx === lesson.pawCheck.correctIndex) {
+      stopSpeaking();
+      playVictorySound(soundEnabled);
+      setPawCheckWrongIdx(null);
+      setPawCheckPassed(true);
+      onVideoFinished();
+      if (soundEnabled) {
+        void speakNarration(
+          lesson.pawCheck.cheerEn,
+          'en',
+          1.0,
+          {},
+          { catId: lesson.mentorCatId, mode: 'cartoon' },
+        );
+      }
+    } else {
+      playTryAgainSound(soundEnabled);
+      setPawCheckWrongIdx(optionIdx);
+      if (soundEnabled) {
+        void speakNarration(
+          lesson.pawCheck.hintEn,
+          'en',
+          1.0,
+          {},
+          { catId: lesson.mentorCatId, mode: 'cartoon' },
+        );
+      }
+    }
+  };
+
   const fmtTime = (sec: number) => {
     const s = Math.floor(sec);
     const m = Math.floor(s / 60);
@@ -318,11 +419,14 @@ export function ConceptVideoPlayer({
     return `${m}:${r < 10 ? '0' : ''}${r}`;
   };
 
+  const canClickNextStep =
+    canSkipFreely || sceneIdx < maxUnlockedSceneIdx;
+
   return (
     <div className="space-y-4">
       {/* Storybook Animated Cinema Player */}
       <div className="rounded-2xl overflow-hidden bg-[#12261C] border border-[#1E3B2C] shadow-md">
-        {/* Top Bar with Prominent Skip Video Button */}
+        {/* Top Bar: Skip freely ONLY after she has watched & passed this lesson once */}
         <div className="px-4 sm:px-5 py-3 flex flex-wrap items-center justify-between gap-3 border-b border-white/10 text-white">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-9 h-9 rounded-lg overflow-hidden border border-white/30 shrink-0 bg-[#1B3527]">
@@ -343,17 +447,24 @@ export function ConceptVideoPlayer({
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              stopSpeaking();
-              onSkipToPractice();
-            }}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-[#162B20] bg-[#FBBF24] hover:bg-[#F59E0B] rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
-          >
-            <SkipForward className="w-3.5 h-3.5" />
-            Skip Video → Practice
-          </button>
+          {canSkipFreely ? (
+            <button
+              type="button"
+              onClick={() => {
+                stopSpeaking();
+                onSkipToPractice();
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-[#162B20] bg-[#FBBF24] hover:bg-[#F59E0B] rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <SkipForward className="w-3.5 h-3.5" />
+              Skip Video → Practice
+            </button>
+          ) : (
+            <div className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-[#FEF3C7] bg-white/10 border border-[#FBBF24]/40 rounded-lg whitespace-nowrap shrink-0">
+              <Gift className="w-3.5 h-3.5 text-[#FBBF24]" />
+              Story Clue {sceneIdx + 1}/4 · Watch to unlock +2 Treats!
+            </div>
+          )}
         </div>
 
         {/* Sunlit Warrior Cats Woodland Cartoon Canvas */}
@@ -428,57 +539,117 @@ export function ConceptVideoPlayer({
             </div>
           )}
 
-          {/* Video Complete Overlay Card */}
+          {/* Video Complete -> Interactive 1-Tap PAW-CHECK Comprehension Gate! */}
           {hasFinished && (
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
-              className="absolute inset-0 bg-[#12261C]/86 flex items-center justify-center p-6 z-10"
+              className="absolute inset-0 bg-[#12261C]/88 flex items-center justify-center p-4 sm:p-6 z-10 overflow-y-auto"
             >
               <motion.div
                 initial={{ scale: 0.92, y: 12 }}
                 animate={{ scale: 1, y: 0 }}
-                className="bg-white rounded-2xl p-6 sm:p-7 max-w-md w-full text-center space-y-4 shadow-xl"
+                className="bg-white rounded-3xl p-5 sm:p-6 max-w-lg w-full text-center space-y-4 shadow-xl border-2 border-[#FDE68A]"
               >
-                <div className="w-16 h-16 rounded-2xl overflow-hidden border-2 border-[#1F6F4A] mx-auto bg-[#EEF2EC]">
-                  <img
-                    src={mentorCat.image}
-                    alt={mentorCat.name}
-                    referrerPolicy="no-referrer"
-                    className="w-full h-full object-cover object-center"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#059669]">
-                    <Sparkles className="w-3.5 h-3.5" />
-                    You got the trick!
+                <div className="flex items-center justify-center gap-3">
+                  <div className="w-14 h-14 rounded-2xl overflow-hidden border-2 border-[#16A34A] bg-[#EEF2EC] shrink-0">
+                    <img
+                      src={mentorCat.image}
+                      alt={mentorCat.name}
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover object-center"
+                    />
                   </div>
-                  <h3 className="font-display text-2xl font-bold text-[#162B20]">
-                    Ready to try 5 fun questions?
-                  </h3>
-                  <p className="text-sm text-[#4A6154]">
-                    {mentorCat.name} will cheer you on for every single one!
-                  </p>
+                  <div className="text-left">
+                    <div className="inline-flex items-center gap-1 text-xs font-extrabold text-[#B45309]">
+                      <Sparkles className="w-3.5 h-3.5" />
+                      {pawCheckPassed
+                        ? '+1 Star & +2 Cat Treats Unlocked!'
+                        : `${mentorCat.name}’s Quick Paw-Check!`}
+                    </div>
+                    <h3 className="font-display text-lg sm:text-xl font-bold text-[#162B20] leading-snug">
+                      {pawCheckPassed
+                        ? 'You understood the trick!'
+                        : 'Tap the right clue to unlock Practice + 2 Treats!'}
+                    </h3>
+                  </div>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-                  <button
-                    type="button"
-                    onClick={handleReplayAll}
-                    className="inline-flex items-center gap-1.5 px-4 py-2.5 text-sm font-semibold text-[#4A6154] bg-[#F7F8F5] hover:bg-[#EEF2EC] rounded-xl transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                  >
-                    <RotateCcw className="w-4 h-4" />
-                    Watch Again
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onSkipToPractice}
-                    className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-[#1F6F4A] hover:bg-[#175538] rounded-xl transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                  >
-                    Start 5 Questions
-                    <ArrowRight className="w-4 h-4" />
-                  </button>
-                </div>
+                {!pawCheckPassed ? (
+                  <div className="space-y-3 text-left">
+                    <div className="p-3.5 rounded-2xl bg-[#FFFBEB] border-2 border-[#FDE68A] text-sm sm:text-base font-bold text-[#162B20] leading-snug">
+                      {lesson.pawCheck.questionEn}
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-2">
+                      {lesson.pawCheck.options.map((opt, idx) => {
+                        const isWrong = pawCheckWrongIdx === idx;
+                        return (
+                          <button
+                            key={opt}
+                            type="button"
+                            onClick={() => handleSelectPawCheck(idx)}
+                            className={`w-full text-left px-4 py-3 rounded-2xl border-2 font-bold text-sm transition-all cursor-pointer flex items-center justify-between gap-2 ${
+                              isWrong
+                                ? 'bg-[#FEF2F2] border-[#FCA5A5] text-[#991B1B]'
+                                : 'bg-[#FAFDF7] border-[#D7E6CA] hover:border-[#16A34A] hover:bg-[#ECFDF5] text-[#163022]'
+                            }`}
+                          >
+                            <span>{opt}</span>
+                            <ArrowRight className="w-4 h-4 opacity-50 shrink-0" />
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {pawCheckWrongIdx !== null && (
+                      <div className="p-3 rounded-xl bg-[#FFF7ED] border border-[#FDBA74] text-xs sm:text-sm font-bold text-[#9A3412]">
+                        {lesson.pawCheck.hintEn}
+                      </div>
+                    )}
+
+                    <div className="flex justify-center pt-1">
+                      <button
+                        type="button"
+                        onClick={handleReplayAll}
+                        className="inline-flex items-center gap-1.5 text-xs font-bold text-[#446251] hover:text-[#163022] cursor-pointer"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        Watch Cartoon Again
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="space-y-4">
+                    <div className="p-3.5 rounded-2xl bg-[#ECFDF5] border-2 border-[#86EFAC] text-sm font-bold text-[#065F46] flex items-center justify-center gap-2">
+                      <CheckCircle2 className="w-5 h-5 text-[#16A34A] shrink-0" />
+                      <span>{lesson.pawCheck.cheerEn}</span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-center gap-3">
+                      <button
+                        type="button"
+                        onClick={handleReplayAll}
+                        className="inline-flex items-center gap-1.5 px-4 py-2.5 text-sm font-bold text-[#4A6154] bg-[#F7F8F5] hover:bg-[#EEF2EC] rounded-2xl transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                      >
+                        <RotateCcw className="w-4 h-4" />
+                        Watch Again
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          playCorrectSound(soundEnabled);
+                          stopSpeaking();
+                          onSkipToPractice();
+                        }}
+                        className="inline-flex items-center gap-2 px-5 py-3 text-sm sm:text-base font-bold text-white bg-[#16A34A] hover:bg-[#15803D] border-b-4 border-[#14532D] active:translate-y-0.5 rounded-2xl transition-all cursor-pointer whitespace-nowrap shrink-0"
+                      >
+                        Start 3-Paw Quest (5 Questions)
+                        <ArrowRight className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                )}
               </motion.div>
             </motion.div>
           )}
@@ -545,6 +716,27 @@ export function ConceptVideoPlayer({
               </span>
             </div>
 
+            {/* Fun Cartoon Voice Switcher so Jessica can pick her favorite animated voice! */}
+            <div className="flex items-center gap-1 bg-white/10 p-1 rounded-xl flex-wrap">
+              {CARTOON_VOICE_OPTIONS.map((opt) => {
+                const active = voicePreset === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => handleChangeVoicePreset(opt.id)}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                      active
+                        ? 'bg-[#FBBF24] text-[#162B20]'
+                        : 'text-white/80 hover:text-white hover:bg-white/10'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+
             <div className="flex items-center gap-2">
               <button
                 type="button"
@@ -557,16 +749,17 @@ export function ConceptVideoPlayer({
               </button>
               <button
                 type="button"
+                disabled={!canClickNextStep}
                 onClick={() => {
                   if (sceneIdx + 1 < lesson.scenes.length) {
                     handleJumpChapter(sceneIdx + 1);
-                  } else {
+                  } else if (canSkipFreely) {
                     stopSpeaking();
                     onVideoFinished();
                     onSkipToPractice();
                   }
                 }}
-                className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-lg bg-white/15 hover:bg-white/25 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-lg bg-white/15 hover:bg-white/25 disabled:opacity-35 transition-colors cursor-pointer disabled:cursor-not-allowed whitespace-nowrap shrink-0"
               >
                 {sceneIdx + 1 < lesson.scenes.length
                   ? 'Next Step'
@@ -580,20 +773,25 @@ export function ConceptVideoPlayer({
             {lesson.scenes.map((sc, idx) => {
               const active = idx === sceneIdx && !hasFinished;
               const done = idx < sceneIdx || hasFinished;
+              const unlocked = canSkipFreely || idx <= maxUnlockedSceneIdx;
               return (
                 <button
                   key={sc.id}
                   type="button"
+                  disabled={!unlocked}
                   onClick={() => handleJumpChapter(idx)}
-                  className={`text-left px-3 py-2 rounded-lg text-xs transition-colors cursor-pointer border truncate ${
+                  className={`text-left px-3 py-2 rounded-lg text-xs transition-colors border truncate flex items-center justify-between gap-1.5 ${
                     active
-                      ? 'bg-white/15 border-[#FBBF24] text-white font-semibold'
+                      ? 'bg-white/15 border-[#FBBF24] text-white font-semibold cursor-pointer'
                       : done
-                        ? 'bg-white/5 border-white/15 text-[#A7F3D0] hover:bg-white/10'
-                        : 'bg-white/5 border-white/10 text-white/70 hover:bg-white/10'
+                        ? 'bg-white/5 border-white/15 text-[#A7F3D0] hover:bg-white/10 cursor-pointer'
+                        : unlocked
+                          ? 'bg-white/5 border-white/10 text-white/80 hover:bg-white/10 cursor-pointer'
+                          : 'bg-white/5 border-white/5 text-white/35 cursor-not-allowed'
                   }`}
                 >
-                  {sc.chapterEn}
+                  <span className="truncate">{sc.chapterEn}</span>
+                  {!unlocked && <Lock className="w-3 h-3 shrink-0 opacity-60" />}
                 </button>
               );
             })}
@@ -612,17 +810,24 @@ export function ConceptVideoPlayer({
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            stopSpeaking();
-            onSkipToPractice();
-          }}
-          className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-[#1F6F4A] hover:bg-[#175538] rounded-xl transition-colors cursor-pointer whitespace-nowrap shrink-0 self-start sm:self-center"
-        >
-          Go to 5 Practice Questions
-          <ArrowRight className="w-4 h-4" />
-        </button>
+        {canSkipFreely ? (
+          <button
+            type="button"
+            onClick={() => {
+              stopSpeaking();
+              onSkipToPractice();
+            }}
+            className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-[#1F6F4A] hover:bg-[#175538] rounded-xl transition-colors cursor-pointer whitespace-nowrap shrink-0 self-start sm:self-center"
+          >
+            Go to 5 Practice Questions
+            <ArrowRight className="w-4 h-4" />
+          </button>
+        ) : (
+          <div className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-[#92400E] bg-[#FFFBEB] border-2 border-[#FDE68A] rounded-xl self-start sm:self-center">
+            <Lock className="w-3.5 h-3.5 text-[#D97706] shrink-0" />
+            Watch all 4 story steps + Paw-Check to unlock Practice!
+          </div>
+        )}
       </div>
     </div>
   );

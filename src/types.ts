@@ -275,10 +275,13 @@ export interface MathQuestion {
   choiceLayout?: 'grid-2' | 'grid-4';
 }
 
+export type WarriorClan = 'ThunderClan' | 'RiverClan' | 'WindClan' | 'StarClan';
+
 export interface CatCompanion {
   id: string;
   name: string;
   nameZh: string;
+  clan: WarriorClan;
   clanTitle: string;
   clanTitleZh: string;
   specialty: string;
@@ -337,7 +340,13 @@ export type CatAccessoryId =
   | 'crystal_tiara'
   | 'firefly_aura'
   | 'rainbow_cape'
-  | 'heart_wings';
+  | 'heart_wings'
+  | 'moon_crown'
+  | 'rainbow_aura'
+  | 'sunburst_halo'
+  | 'leaf_cape'
+  | 'star_lanterns'
+  | 'royal_wings';
 
 export type CampThemeId =
   | 'thunder_clearing'
@@ -345,7 +354,19 @@ export type CampThemeId =
   | 'riverclan_stream'
   | 'highrock_sunset'
   | 'blossom_meadow'
-  | 'moonpool_glow';
+  | 'moonpool_glow'
+  | 'windclan_moor'
+  | 'shadowclan_pines'
+  | 'fourtrees_gathering'
+  | 'starclan_golden_skies';
+
+export interface DailyQuestState {
+  dateKey: string;
+  answeredToday: number;
+  bestStreakToday: number;
+  cartoonsToday: number;
+  claimedIds: string[];
+}
 
 export interface PlayerProgress {
   stars: number;
@@ -365,4 +386,12 @@ export interface PlayerProgress {
   mistakes: MissedQuestionRecord[];
   mockHistory: MockTestResult[];
   sprintsCompleted: number;
+  // Motivation & Playable Rewards
+  treats: number;
+  totalTreatsFed: number;
+  catBondPoints: Record<string, number>;
+  chestsOpened: number;
+  collectedStickers: string[];
+  dailyQuests: DailyQuestState;
+  visitDates: string[];
 }

@@ -1,11 +1,47 @@
 let audioCtx: AudioContext | null = null;
 let activeSourceNode: AudioBufferSourceNode | null = null;
+let activeHtmlAudio: HTMLAudioElement | null = null;
+let activeHtmlAudioUrl: string | null = null;
 let activePlayId = 0;
 let chromeKeepAliveTimer: number | null = null;
 let speechSafetyTimer: number | null = null;
 let serverTtsCooldownUntil = 0;
 
-// In-memory decoded AudioBuffer cache for instant zero-latency replay
+export type CartoonVoicePreset = 'auto' | 'kitty' | 'fairy' | 'buddy';
+const VOICE_PRESET_KEY = 'starclan_cartoon_voice_preset_v1';
+
+function readStoredVoicePreset(): CartoonVoicePreset {
+  if (typeof window === 'undefined') return 'auto';
+  try {
+    const raw = window.localStorage.getItem(VOICE_PRESET_KEY);
+    if (raw === 'auto' || raw === 'kitty' || raw === 'fairy' || raw === 'buddy') {
+      return raw;
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+  return 'auto';
+}
+
+let activeVoicePreset: CartoonVoicePreset = readStoredVoicePreset();
+
+export function getCartoonVoicePreset(): CartoonVoicePreset {
+  return activeVoicePreset;
+}
+
+export function setCartoonVoicePreset(preset: CartoonVoicePreset) {
+  activeVoicePreset = preset;
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.setItem(VOICE_PRESET_KEY, preset);
+    } catch {
+      // Ignore storage write errors
+    }
+  }
+}
+
+// In-memory raw WAV & decoded AudioBuffer caches for instant zero-latency replay
+const rawWavCache = new Map<string, ArrayBuffer>();
 const decodedBufferCache = new Map<string, AudioBuffer>();
 const inFlightFetches = new Map<string, Promise<ArrayBuffer | null>>();
 
@@ -290,6 +326,26 @@ export function stopSpeaking() {
     activeSourceNode = null;
   }
 
+  if (activeHtmlAudio) {
+    try {
+      activeHtmlAudio.onended = null;
+      activeHtmlAudio.onerror = null;
+      activeHtmlAudio.pause();
+      activeHtmlAudio.src = '';
+    } catch {
+      // Ignore already stopped HTML audio
+    }
+    activeHtmlAudio = null;
+  }
+  if (activeHtmlAudioUrl) {
+    try {
+      URL.revokeObjectURL(activeHtmlAudioUrl);
+    } catch {
+      // Ignore revoke error
+    }
+    activeHtmlAudioUrl = null;
+  }
+
   if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
     try {
       if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
@@ -308,39 +364,52 @@ export function isServerTtsAvailable(): boolean {
 export interface TtsVoiceOptions {
   catId?: string;
   mode?: 'cartoon' | 'question';
+  voicePreset?: CartoonVoicePreset;
+}
+
+function buildTtsCacheKey(clean: string, options: TtsVoiceOptions): string {
+  const catId = options.catId ?? '';
+  const mode = options.mode ?? 'question';
+  const preset = options.voicePreset ?? activeVoicePreset;
+  return `${preset}::${mode}::${catId}::${clean}`;
 }
 
 async function fetchTtsArrayBuffer(
   text: string,
   options: TtsVoiceOptions = {},
 ): Promise<ArrayBuffer | null> {
-  if (!isServerTtsAvailable()) return null;
-
   const clean = normalizeSpeechText(text);
-  const catId = options.catId ?? '';
-  const mode = options.mode ?? 'question';
-  const key = `${mode}::${catId}::${clean}`;
-  if (decodedBufferCache.has(key)) return null;
+  const key = buildTtsCacheKey(clean, options);
+  const cachedRaw = rawWavCache.get(key);
+  if (cachedRaw) return cachedRaw;
+
+  if (!isServerTtsAvailable()) return null;
 
   const existing = inFlightFetches.get(key);
   if (existing) return existing;
+
+  const catId = options.catId ?? '';
+  const mode = options.mode ?? 'question';
+  const voicePreset = options.voicePreset ?? activeVoicePreset;
 
   const promise = (async () => {
     try {
       const res = await fetch('/api/tts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: clean, catId, mode }),
+        body: JSON.stringify({ text: clean, catId, mode, voicePreset }),
       });
 
       if (res.status === 429 || res.status === 503) {
-        serverTtsCooldownUntil = Date.now() + 10 * 60 * 1000;
+        // Short 25s backoff so a brief per-minute RPM limit recovers smoothly by the next scene
+        serverTtsCooldownUntil = Date.now() + 25 * 1000;
         return null;
       }
 
       if (!res.ok) return null;
       const arrayBuffer = await res.arrayBuffer();
       if (!arrayBuffer || arrayBuffer.byteLength < 100) return null;
+      rawWavCache.set(key, arrayBuffer);
       return arrayBuffer;
     } catch {
       return null;
@@ -356,26 +425,25 @@ async function fetchTtsArrayBuffer(
 async function getDecodedTtsBuffer(
   text: string,
   options: TtsVoiceOptions = {},
-): Promise<AudioBuffer | null> {
+): Promise<{ decoded: AudioBuffer | null; raw: ArrayBuffer | null }> {
   const clean = normalizeSpeechText(text);
-  const catId = options.catId ?? '';
-  const mode = options.mode ?? 'question';
-  const key = `${mode}::${catId}::${clean}`;
-  const cached = decodedBufferCache.get(key);
-  if (cached) return cached;
-
-  const ctx = getAudioContext();
-  if (!ctx) return null;
+  const key = buildTtsCacheKey(clean, options);
+  const cachedDecoded = decodedBufferCache.get(key);
+  const cachedRaw = rawWavCache.get(key) ?? null;
+  if (cachedDecoded) return { decoded: cachedDecoded, raw: cachedRaw };
 
   const raw = await fetchTtsArrayBuffer(clean, options);
-  if (!raw) return null;
+  if (!raw) return { decoded: null, raw: null };
+
+  const ctx = getAudioContext();
+  if (!ctx) return { decoded: null, raw };
 
   try {
     const decoded = await ctx.decodeAudioData(raw.slice(0));
     decodedBufferCache.set(key, decoded);
-    return decoded;
+    return { decoded, raw };
   } catch {
-    return null;
+    return { decoded: null, raw };
   }
 }
 
@@ -520,8 +588,8 @@ export async function speakNarration(
     return;
   }
 
-  // Try expressive Gemini TTS studio WAV first if cached or quota available
-  const decoded = await getDecodedTtsBuffer(clean, options);
+  // Try expressive studio Gemini 3.8 cartoon WAV first
+  const { decoded, raw } = await getDecodedTtsBuffer(clean, options);
   if (playId !== activePlayId) return;
 
   if (decoded) {
@@ -536,28 +604,83 @@ export async function speakNarration(
       }
       if (playId !== activePlayId) return;
 
-      if (ctx.state !== 'running') {
-        cb.onAutoplayBlocked?.();
+      if (ctx.state === 'running') {
+        const source = ctx.createBufferSource();
+        source.buffer = decoded;
+        source.connect(ctx.destination);
+        activeSourceNode = source;
+
+        source.onended = () => {
+          if (activeSourceNode === source) {
+            activeSourceNode = null;
+          }
+          if (playId === activePlayId) {
+            cb.onEnd?.();
+          }
+        };
+
+        source.start(0);
+        cb.onStart?.(decoded.duration);
         return;
       }
+    }
+  }
 
-      const source = ctx.createBufferSource();
-      source.buffer = decoded;
-      source.connect(ctx.destination);
-      activeSourceNode = source;
+  // Reliable HTML5 <audio> fallback for raw studio WAV (e.g. Safari/iOS when AudioContext is suspended)
+  if (raw && typeof Audio !== 'undefined') {
+    try {
+      const blob = new Blob([raw], { type: 'audio/wav' });
+      const url = URL.createObjectURL(blob);
+      const audioEl = new Audio(url);
+      activeHtmlAudio = audioEl;
+      activeHtmlAudioUrl = url;
 
-      source.onended = () => {
-        if (activeSourceNode === source) {
-          activeSourceNode = null;
+      let notifiedStart = false;
+      audioEl.onloadedmetadata = () => {
+        if (playId !== activePlayId || notifiedStart) return;
+        notifiedStart = true;
+        const dur = Number.isFinite(audioEl.duration) && audioEl.duration > 0.5
+          ? audioEl.duration
+          : estimateSpeechSeconds(clean);
+        cb.onStart?.(dur);
+      };
+
+      audioEl.onended = () => {
+        if (activeHtmlAudio === audioEl) {
+          activeHtmlAudio = null;
+        }
+        if (activeHtmlAudioUrl === url) {
+          URL.revokeObjectURL(url);
+          activeHtmlAudioUrl = null;
         }
         if (playId === activePlayId) {
           cb.onEnd?.();
         }
       };
 
-      source.start(0);
-      cb.onStart?.(decoded.duration);
+      audioEl.onerror = () => {
+        if (playId === activePlayId) {
+          void speakWithEnglishVoiceEngine(clean, playId, rate, cb);
+        }
+      };
+
+      await audioEl.play();
+      if (playId !== activePlayId) return;
+      if (!notifiedStart) {
+        notifiedStart = true;
+        const dur = Number.isFinite(audioEl.duration) && audioEl.duration > 0.5
+          ? audioEl.duration
+          : estimateSpeechSeconds(clean);
+        cb.onStart?.(dur);
+      }
       return;
+    } catch (err) {
+      if (playId !== activePlayId) return;
+      const errName = err instanceof Error ? err.name : '';
+      if (errName === 'NotAllowedError') {
+        cb.onAutoplayBlocked?.();
+        return;
+      }
     }
   }
 

@@ -1,5 +1,12 @@
 import { CAT_COMPANIONS, SKILL_LIST } from '../data/companions';
 import {
+  CAT_CARE_ACTIONS,
+  DAILY_QUEST_DEFS,
+  STARCLAN_STICKERS,
+  getAvailableChests,
+} from '../data/unlockables';
+import {
+  DailyQuestState,
   MathQuestion,
   MockTestResult,
   PlayerProgress,
@@ -8,6 +15,24 @@ import {
 } from '../types';
 
 const STORAGE_KEY = 'starclan_math_progress_v1';
+
+export function getTodayKey(): string {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function createFreshDailyQuests(dateKey = getTodayKey()): DailyQuestState {
+  return {
+    dateKey,
+    answeredToday: 0,
+    bestStreakToday: 0,
+    cartoonsToday: 0,
+    claimedIds: [],
+  };
+}
 
 function createEmptySkills(): Record<SkillId, SkillProgress> {
   return {
@@ -27,6 +52,7 @@ function createEmptySkills(): Record<SkillId, SkillProgress> {
 }
 
 export function createDefaultProgress(): PlayerProgress {
+  const today = getTodayKey();
   return {
     stars: 0,
     streak: 0,
@@ -45,12 +71,20 @@ export function createDefaultProgress(): PlayerProgress {
     mistakes: [],
     mockHistory: [],
     sprintsCompleted: 0,
+    treats: 3, // Welcome picnic basket so Jessica can feed Brightheart right away!
+    totalTreatsFed: 0,
+    catBondPoints: { brightheart: 10 },
+    chestsOpened: 0,
+    collectedStickers: [],
+    dailyQuests: createFreshDailyQuests(today),
+    visitDates: [today],
   };
 }
 
 export function loadProgress(): PlayerProgress {
   if (typeof window === 'undefined') return createDefaultProgress();
   try {
+    const today = getTodayKey();
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return createDefaultProgress();
     const parsed = JSON.parse(raw) as Partial<PlayerProgress>;
@@ -60,6 +94,35 @@ export function loadProgress(): PlayerProgress {
       parsed.activeCatId && validCatIds.has(parsed.activeCatId)
         ? parsed.activeCatId
         : 'brightheart';
+
+    // Keep today's daily quests or reset cleanly on a new calendar day
+    const dailyQuests: DailyQuestState =
+      parsed.dailyQuests && parsed.dailyQuests.dateKey === today
+        ? {
+            dateKey: today,
+            answeredToday: Number(parsed.dailyQuests.answeredToday) || 0,
+            bestStreakToday: Number(parsed.dailyQuests.bestStreakToday) || 0,
+            cartoonsToday: Number(parsed.dailyQuests.cartoonsToday) || 0,
+            claimedIds: Array.isArray(parsed.dailyQuests.claimedIds)
+              ? parsed.dailyQuests.claimedIds
+              : [],
+          }
+        : createFreshDailyQuests(today);
+
+    // Record today's visit date for the 7-day Campfire Visit Streak
+    const existingDates = Array.isArray(parsed.visitDates)
+      ? parsed.visitDates.filter((d) => typeof d === 'string')
+      : [];
+    const visitDates = existingDates.includes(today)
+      ? existingDates.slice(-30)
+      : [...existingDates, today].slice(-30);
+
+    // If upgrading an existing player who already earned stars, gift welcome treats for their hard work!
+    const migratedTreats =
+      typeof parsed.treats === 'number'
+        ? parsed.treats
+        : Math.max(3, Math.floor((parsed.totalCorrect ?? 0) / 2) + 3);
+
     return {
       ...defaults,
       ...parsed,
@@ -77,6 +140,18 @@ export function loadProgress(): PlayerProgress {
       },
       mistakes: Array.isArray(parsed.mistakes) ? parsed.mistakes.slice(0, 24) : [],
       mockHistory: Array.isArray(parsed.mockHistory) ? parsed.mockHistory.slice(0, 12) : [],
+      treats: migratedTreats,
+      totalTreatsFed: typeof parsed.totalTreatsFed === 'number' ? parsed.totalTreatsFed : 0,
+      catBondPoints:
+        parsed.catBondPoints && typeof parsed.catBondPoints === 'object'
+          ? parsed.catBondPoints
+          : { brightheart: 10 },
+      chestsOpened: typeof parsed.chestsOpened === 'number' ? parsed.chestsOpened : 0,
+      collectedStickers: Array.isArray(parsed.collectedStickers)
+        ? parsed.collectedStickers
+        : [],
+      dailyQuests,
+      visitDates,
     };
   } catch {
     return createDefaultProgress();
@@ -95,7 +170,6 @@ export function saveProgress(progress: PlayerProgress): void {
 export function getSkillMasteryPct(skill: SkillProgress): number {
   if (skill.recentHistory.length === 0) return 0;
   const recentCorrect = skill.recentHistory.filter(Boolean).length;
-  // Require at least 3 recent tries to reach 100% mastery so 1 lucky guess doesn't fake mastery
   const denominator = Math.max(3, skill.recentHistory.length);
   return Math.round((recentCorrect / denominator) * 100);
 }
@@ -115,7 +189,6 @@ export function getWeakestSkill(progress: PlayerProgress): SkillId {
   for (const s of SKILL_LIST) {
     const stat = progress.skills[s.id];
     const mastery = getSkillMasteryPct(stat);
-    // Prioritize skills that were attempted and missed, then untouched skills
     const priorityScore = stat.attempted > 0 ? mastery : mastery + 5;
     if (priorityScore < lowestScore) {
       lowestScore = priorityScore;
@@ -132,11 +205,25 @@ export function recordQuestionAttempt(
   starBonus: number,
   trapNote?: { en: string; zh: string },
 ): PlayerProgress {
+  const today = getTodayKey();
+  const baseDaily =
+    prev.dailyQuests.dateKey === today
+      ? prev.dailyQuests
+      : createFreshDailyQuests(today);
+
   const prevSkill = prev.skills[question.skillId];
   const nextHistory = [...prevSkill.recentHistory, isCorrect].slice(-8);
 
   const nextStreak = isCorrect ? prev.streak + 1 : 0;
   const nextStars = prev.stars + (isCorrect ? starBonus : 0);
+  // Every correct answer drops 1 yummy Woodland Treat + bonus bond for active cat!
+  const nextTreats = prev.treats + (isCorrect ? 1 : 0);
+  const nextCatBond = isCorrect
+    ? {
+        ...prev.catBondPoints,
+        [prev.activeCatId]: (prev.catBondPoints[prev.activeCatId] ?? 0) + 2,
+      }
+    : prev.catBondPoints;
 
   // Update mistakes notebook: remove if fixed, or add/refresh if missed
   let nextMistakes = prev.mistakes;
@@ -168,6 +255,13 @@ export function recordQuestionAttempt(
     bestStreak: Math.max(prev.bestStreak, nextStreak),
     totalAnswered: prev.totalAnswered + 1,
     totalCorrect: prev.totalCorrect + (isCorrect ? 1 : 0),
+    treats: nextTreats,
+    catBondPoints: nextCatBond,
+    dailyQuests: {
+      ...baseDaily,
+      answeredToday: baseDaily.answeredToday + (isCorrect ? 1 : 0),
+      bestStreakToday: Math.max(baseDaily.bestStreakToday, nextStreak),
+    },
     skills: {
       ...prev.skills,
       [question.skillId]: {
@@ -180,12 +274,130 @@ export function recordQuestionAttempt(
   };
 }
 
+export function recordCartoonWatched(
+  prev: PlayerProgress,
+  skillId: SkillId,
+): PlayerProgress {
+  const today = getTodayKey();
+  const baseDaily =
+    prev.dailyQuests.dateKey === today
+      ? prev.dailyQuests
+      : createFreshDailyQuests(today);
+  const alreadyWatched = prev.watchedLessons.includes(skillId);
+  return {
+    ...prev,
+    stars: alreadyWatched ? prev.stars : prev.stars + 1,
+    treats: alreadyWatched ? prev.treats : prev.treats + 2,
+    watchedLessons: alreadyWatched
+      ? prev.watchedLessons
+      : [...prev.watchedLessons, skillId],
+    dailyQuests: {
+      ...baseDaily,
+      cartoonsToday: baseDaily.cartoonsToday + 1,
+    },
+  };
+}
+
+export function awardThreeQuestionBonus(prev: PlayerProgress): PlayerProgress {
+  return {
+    ...prev,
+    stars: prev.stars + 2,
+    treats: prev.treats + 3,
+    catBondPoints: {
+      ...prev.catBondPoints,
+      [prev.activeCatId]: (prev.catBondPoints[prev.activeCatId] ?? 0) + 5,
+    },
+  };
+}
+
+export function claimDailyQuestReward(
+  prev: PlayerProgress,
+  questId: string,
+): PlayerProgress {
+  const quest = DAILY_QUEST_DEFS.find((q) => q.id === questId);
+  if (!quest) return prev;
+  if (prev.dailyQuests.claimedIds.includes(questId)) return prev;
+  const { current, target } = quest.getProgress(prev);
+  if (current < target) return prev;
+
+  return {
+    ...prev,
+    stars: prev.stars + quest.rewardStars,
+    treats: prev.treats + quest.rewardTreats,
+    dailyQuests: {
+      ...prev.dailyQuests,
+      claimedIds: [...prev.dailyQuests.claimedIds, questId],
+    },
+  };
+}
+
+export function applyCatCareAction(
+  prev: PlayerProgress,
+  catId: string,
+  actionId: string,
+): PlayerProgress {
+  const action = CAT_CARE_ACTIONS.find((a) => a.id === actionId);
+  if (!action) return prev;
+  if (prev.treats < action.treatCost) return prev;
+
+  return {
+    ...prev,
+    treats: prev.treats - action.treatCost,
+    totalTreatsFed: prev.totalTreatsFed + action.treatCost,
+    catBondPoints: {
+      ...prev.catBondPoints,
+      [catId]: (prev.catBondPoints[catId] ?? 0) + action.bondGain,
+    },
+  };
+}
+
+export function openStarClanChest(prev: PlayerProgress): {
+  nextProgress: PlayerProgress;
+  wonStickerId: string | null;
+  bonusTreats: number;
+} {
+  if (getAvailableChests(prev) <= 0) {
+    return { nextProgress: prev, wonStickerId: null, bonusTreats: 0 };
+  }
+
+  const uncollected = STARCLAN_STICKERS.filter(
+    (s) => !prev.collectedStickers.includes(s.id),
+  );
+  const bonusTreats = 3;
+
+  if (uncollected.length > 0) {
+    const picked = uncollected[Math.floor(Math.random() * uncollected.length)];
+    return {
+      nextProgress: {
+        ...prev,
+        chestsOpened: prev.chestsOpened + 1,
+        treats: prev.treats + bonusTreats,
+        collectedStickers: [...prev.collectedStickers, picked.id],
+      },
+      wonStickerId: picked.id,
+      bonusTreats,
+    };
+  }
+
+  // If all 18 stickers are collected, award a giant treat feast!
+  return {
+    nextProgress: {
+      ...prev,
+      chestsOpened: prev.chestsOpened + 1,
+      treats: prev.treats + 6,
+    },
+    wonStickerId: null,
+    bonusTreats: 6,
+  };
+}
+
 export function recordMockResult(
   prev: PlayerProgress,
   result: MockTestResult,
 ): PlayerProgress {
   return {
     ...prev,
+    treats: prev.treats + 4,
     mockHistory: [result, ...prev.mockHistory].slice(0, 10),
   };
 }

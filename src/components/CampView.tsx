@@ -40,6 +40,7 @@ import {
 } from '../utils/storage';
 import { LivingWarriorCat } from './LivingWarriorCat';
 import { TreasureDenSection } from './TreasureDenSection';
+import { DailyQuestsBanner } from './DailyQuestsBanner';
 
 interface CampViewProps {
   progress: PlayerProgress;
@@ -50,6 +51,9 @@ interface CampViewProps {
   onSelectCat: (catId: string) => void;
   onSelectAccessory: (accessoryId: CatAccessoryId) => void;
   onSelectTheme: (themeId: CampThemeId) => void;
+  onClaimDailyQuest: (questId: string) => void;
+  onCatCare: (catId: string, actionId: string) => void;
+  onOpenChest: () => { wonStickerId: string | null; bonusTreats: number };
   onChangeStoryMode: (mode: StoryMode) => void;
   onToggleSound: () => void;
 }
@@ -94,6 +98,9 @@ export function CampView({
   onSelectCat,
   onSelectAccessory,
   onSelectTheme,
+  onClaimDailyQuest,
+  onCatCare,
+  onOpenChest,
   onChangeStoryMode,
   onToggleSound,
 }: CampViewProps) {
@@ -153,9 +160,9 @@ export function CampView({
             </h1>
 
             <p className="text-base text-[#446251] leading-relaxed max-w-xl font-medium">
-              Start each quest with a lively animated story starring Brightheart
-              and her ThunderClan friends—then solve 5 matching questions.
-              Already know the trick? Tap Skip Video anytime!
+              Watch each short Warrior Cats cartoon, answer Brightheart’s quick
+              Paw-Check clue for +2 Cat Treats, then complete the 3-Paw Quest to
+              feed and level up your Clan!
             </p>
 
             {/* Clan Rank Star Trail */}
@@ -190,17 +197,19 @@ export function CampView({
                 className="inline-flex items-center gap-2 px-6 py-3.5 text-sm sm:text-base font-bold text-white bg-[#16A34A] hover:bg-[#15803D] border-b-4 border-[#14532D] active:translate-y-0.5 active:border-b-2 rounded-2xl transition-all cursor-pointer whitespace-nowrap shrink-0"
               >
                 <Play className="w-4 h-4 fill-current" />
-                Watch {recommendedLesson.lessonNum} &amp; Practice
+                Watch {recommendedLesson.lessonNum} &amp; Play
               </button>
 
-              <button
-                type="button"
-                onClick={() => onStartLesson(recommendedSkillId, 'practice')}
-                className="inline-flex items-center gap-1.5 px-4 py-3.5 text-sm font-bold text-[#163022] bg-[#FEF3C7] hover:bg-[#FDE68A] border-b-4 border-[#D97706] active:translate-y-0.5 active:border-b-2 rounded-2xl transition-all cursor-pointer whitespace-nowrap shrink-0"
-              >
-                <SkipForward className="w-4 h-4 text-[#B45309]" />
-                Skip Video · Practice
-              </button>
+              {progress.watchedLessons.includes(recommendedSkillId) && (
+                <button
+                  type="button"
+                  onClick={() => onStartLesson(recommendedSkillId, 'practice')}
+                  className="inline-flex items-center gap-1.5 px-4 py-3.5 text-sm font-bold text-[#163022] bg-[#FEF3C7] hover:bg-[#FDE68A] border-b-4 border-[#D97706] active:translate-y-0.5 active:border-b-2 rounded-2xl transition-all cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <SkipForward className="w-4 h-4 text-[#B45309]" />
+                  Practice Now
+                </button>
+              )}
 
               <button
                 type="button"
@@ -246,7 +255,7 @@ export function CampView({
             src={HERO_CLEARING_IMAGE}
             alt="Brightheart in a sunlit Warrior Cats woodland clearing"
             referrerPolicy="no-referrer"
-            className="w-full h-full lg:h-full object-cover object-[76%_45%] absolute inset-0"
+            className="w-full h-full lg:h-full object-cover object-[56%_36%] absolute inset-0"
           />
           <div
             className={`absolute inset-0 transition-all duration-500 ${activeTheme.heroOverlayClass}`}
@@ -267,6 +276,7 @@ export function CampView({
                   pose="cheer"
                   facing="right"
                   size="md"
+                  frameless
                   equippedAccessory={progress.equippedAccessory}
                 />
                 <span
@@ -363,6 +373,12 @@ export function CampView({
           </div>
         </div>
       </section>
+
+      {/* TODAY'S DAILY CLAN QUESTS & CAMPFIRE STREAK */}
+      <DailyQuestsBanner
+        progress={progress}
+        onClaimQuest={onClaimDailyQuest}
+      />
 
       {/* 12 ANIMATED ADVENTURE LESSONS */}
       <section className="space-y-5">
@@ -485,16 +501,18 @@ export function CampView({
                     className="flex-1 inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 text-xs font-bold text-white bg-[#16A34A] hover:bg-[#15803D] border-b-[3px] border-[#14532D] active:translate-y-0.5 active:border-b rounded-2xl transition-all cursor-pointer whitespace-nowrap"
                   >
                     <Play className="w-3.5 h-3.5 fill-current" />
-                    Watch Cartoon
+                    {watched ? 'Rewatch Cartoon' : 'Watch Cartoon & Unlock (+2 Treats)'}
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => onStartLesson(skill.id, 'practice')}
-                    className="inline-flex items-center justify-center gap-1 px-3 py-2.5 text-xs font-bold text-[#163022] bg-white hover:bg-[#FEF3C7] border-2 border-[#D7E6CA] rounded-2xl transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                  >
-                    <SkipForward className="w-3.5 h-3.5 text-[#D97706]" />
-                    Skip → Practice
-                  </button>
+                  {watched && (
+                    <button
+                      type="button"
+                      onClick={() => onStartLesson(skill.id, 'practice')}
+                      className="inline-flex items-center justify-center gap-1 px-3 py-2.5 text-xs font-bold text-[#163022] bg-white hover:bg-[#FEF3C7] border-2 border-[#D7E6CA] rounded-2xl transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                    >
+                      <SkipForward className="w-3.5 h-3.5 text-[#D97706]" />
+                      Practice
+                    </button>
+                  )}
                 </div>
               </article>
             );
@@ -555,12 +573,14 @@ export function CampView({
         </div>
       </section>
 
-      {/* 32-ITEM STARCLAN TREASURE DEN: 10 REAL WARRIOR CATS, LIVE DRESS-UP, CAMP WORLDS & TROPHIES */}
+      {/* STARCLAN PLAY & TREASURE DEN: CAT CARE, MYSTERY CHESTS, 24 CATS, 14 DRESS-UP GEAR, 10 WORLDS & 12 TROPHIES */}
       <TreasureDenSection
         progress={progress}
         onSelectCat={onSelectCat}
         onSelectAccessory={onSelectAccessory}
         onSelectTheme={onSelectTheme}
+        onCatCare={onCatCare}
+        onOpenChest={onOpenChest}
       />
     </div>
   );

@@ -454,7 +454,7 @@ function StageCatCharacter({
         </motion.span>
       )}
 
-      {/* Articulated Living Warrior Cat (Wags tail, blinks, talks, jumps, tap to pet!) */}
+      {/* Articulated Background-Free Living Warrior Cat (jumps, talks, tap to pet!) */}
       <LivingWarriorCat
         catId={cat.id}
         pose={pose}
@@ -462,10 +462,12 @@ function StageCatCharacter({
         talking={talking}
         size="md"
         interactive
+        frameless
+        className="!w-36 !h-36 sm:!w-40 sm:!h-40"
       />
 
       {/* Playful Nameplate */}
-      <span className="-mt-1.5 px-2.5 py-0.5 rounded-full bg-[#163524]/90 text-[#FEF9C3] text-[10px] font-bold tracking-wide shadow-xs">
+      <span className="-mt-1 px-2.5 py-0.5 rounded-full bg-[#163524]/90 text-[#FEF9C3] text-[10px] font-bold tracking-wide shadow-xs">
         {cat.name}
       </span>
     </motion.div>
@@ -489,7 +491,8 @@ export function HoppingCatBadge({
       facing="right"
       size={size === 'sm' ? 'sm' : 'md'}
       interactive={false}
-      className={size === 'sm' ? '!w-12 !h-12' : '!w-16 !h-16'}
+      frameless
+      className={size === 'sm' ? '!w-14 !h-14' : '!w-20 !h-20'}
     />
   );
 }
