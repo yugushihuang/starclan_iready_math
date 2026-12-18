@@ -45,10 +45,15 @@ export function setCartoonVoicePreset(preset: CartoonVoicePreset) {
   }
 }
 
-// In-memory raw WAV & decoded AudioBuffer caches for instant zero-latency replay
-const rawWavCache = new Map<string, ArrayBuffer>();
+interface CachedRawAudio {
+  buffer: ArrayBuffer;
+  mimeType: string;
+}
+
+// In-memory raw MP3/WAV & decoded AudioBuffer caches for instant zero-latency replay
+const rawAudioCache = new Map<string, CachedRawAudio>();
 const decodedBufferCache = new Map<string, AudioBuffer>();
-const inFlightFetches = new Map<string, Promise<ArrayBuffer | null>>();
+const inFlightFetches = new Map<string, Promise<CachedRawAudio | null>>();
 
 // Cache detected English voices from Web Speech API
 let cachedEnglishVoices: SpeechSynthesisVoice[] = [];
@@ -449,6 +454,24 @@ function isRiffWave(buf: ArrayBuffer): boolean {
   );
 }
 
+function isValidMp3(buf: ArrayBuffer): boolean {
+  if (buf.byteLength < 256) return false;
+  const v = new Uint8Array(buf, 0, 4);
+  // ID3 tag ("ID3") or MPEG frame sync (0xFF followed by 0xE0..0xFF)
+  const hasId3 = v[0] === 0x49 && v[1] === 0x44 && v[2] === 0x33;
+  const hasSync = v[0] === 0xff && (v[1] & 0xe0) === 0xe0;
+  return hasId3 || hasSync;
+}
+
+function buildDirectTtsUrl(clean: string, options: TtsVoiceOptions = {}): string {
+  const params = new URLSearchParams({
+    text: clean,
+    catId: options.catId ?? '',
+    voicePreset: options.voicePreset ?? activeVoicePreset,
+  });
+  return `/api/tts?${params.toString()}`;
+}
+
 /**
  * Pure-JS PCM WAV -> Web Audio AudioBuffer decoder.
  * Completely bypasses Safari/iOS CoreAudio decodeAudioData quirks (trailing chunks, 24kHz headers, etc.).
@@ -550,13 +573,13 @@ function decodePcmWavDirectly(
   }
 }
 
-async function fetchTtsArrayBuffer(
+async function fetchTtsRawAudio(
   text: string,
   options: TtsVoiceOptions = {},
-): Promise<ArrayBuffer | null> {
+): Promise<CachedRawAudio | null> {
   const clean = normalizeSpeechText(text);
   const key = buildTtsCacheKey(clean, options);
-  const cachedRaw = rawWavCache.get(key);
+  const cachedRaw = rawAudioCache.get(key);
   if (cachedRaw) return cachedRaw;
 
   if (!isServerTtsAvailable()) return null;
@@ -568,7 +591,7 @@ async function fetchTtsArrayBuffer(
   const mode = options.mode ?? 'question';
   const voicePreset = options.voicePreset ?? activeVoicePreset;
 
-  const promise = (async () => {
+  const promise = (async (): Promise<CachedRawAudio | null> => {
     try {
       const res = await fetch('/api/tts', {
         method: 'POST',
@@ -578,8 +601,7 @@ async function fetchTtsArrayBuffer(
       });
 
       if (res.status === 429 || res.status === 503) {
-        // Short 25s backoff so a brief per-minute RPM limit recovers smoothly by the next scene
-        serverTtsCooldownUntil = Date.now() + 25 * 1000;
+        serverTtsCooldownUntil = Date.now() + 12 * 1000;
         return null;
       }
 
@@ -590,9 +612,19 @@ async function fetchTtsArrayBuffer(
       }
 
       const arrayBuffer = await res.arrayBuffer();
-      if (!arrayBuffer || !isRiffWave(arrayBuffer)) return null;
-      rawWavCache.set(key, arrayBuffer);
-      return arrayBuffer;
+      if (!arrayBuffer) return null;
+
+      if (isValidMp3(arrayBuffer)) {
+        const entry: CachedRawAudio = { buffer: arrayBuffer, mimeType: 'audio/mpeg' };
+        rawAudioCache.set(key, entry);
+        return entry;
+      }
+      if (isRiffWave(arrayBuffer)) {
+        const entry: CachedRawAudio = { buffer: arrayBuffer, mimeType: 'audio/wav' };
+        rawAudioCache.set(key, entry);
+        return entry;
+      }
+      return null;
     } catch {
       return null;
     } finally {
@@ -607,29 +639,31 @@ async function fetchTtsArrayBuffer(
 async function getDecodedTtsBuffer(
   text: string,
   options: TtsVoiceOptions = {},
-): Promise<{ decoded: AudioBuffer | null; raw: ArrayBuffer | null }> {
+): Promise<{ decoded: AudioBuffer | null; raw: CachedRawAudio | null }> {
   const clean = normalizeSpeechText(text);
   const key = buildTtsCacheKey(clean, options);
   const cachedDecoded = decodedBufferCache.get(key);
-  const cachedRaw = rawWavCache.get(key) ?? null;
+  const cachedRaw = rawAudioCache.get(key) ?? null;
   if (cachedDecoded) return { decoded: cachedDecoded, raw: cachedRaw };
 
-  const raw = await fetchTtsArrayBuffer(clean, options);
+  const raw = await fetchTtsRawAudio(clean, options);
   if (!raw) return { decoded: null, raw: null };
 
   const ctx = getAudioContext();
   if (!ctx) return { decoded: null, raw };
 
-  // 1. Decode PCM WAV directly in JS (instant, 100% Safari/iOS safe!)
-  const directDecoded = decodePcmWavDirectly(ctx, raw);
-  if (directDecoded) {
-    decodedBufferCache.set(key, directDecoded);
-    return { decoded: directDecoded, raw };
+  // 1. If WAV PCM, decode directly in JS (instant, zero WebKit WAV header bugs)
+  if (raw.mimeType === 'audio/wav') {
+    const directDecoded = decodePcmWavDirectly(ctx, raw.buffer);
+    if (directDecoded) {
+      decodedBufferCache.set(key, directDecoded);
+      return { decoded: directDecoded, raw };
+    }
   }
 
-  // 2. Fallback to browser decodeAudioData for any non-PCM audio format
+  // 2. Native MP3 (and any other format) decodes natively via Safari/Chrome hardware decoder!
   try {
-    const decoded = await ctx.decodeAudioData(raw.slice(0));
+    const decoded = await ctx.decodeAudioData(raw.buffer.slice(0));
     decodedBufferCache.set(key, decoded);
     return { decoded, raw };
   } catch {
@@ -647,6 +681,7 @@ async function speakWithEnglishVoiceEngine(
   playId: number,
   rate: number,
   cb: SpeakCallbacks,
+  options: TtsVoiceOptions = {},
 ) {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
     cb.onStart?.(estimateSpeechSeconds(text));
@@ -662,6 +697,12 @@ async function speakWithEnglishVoiceEngine(
 
   const englishVoice = await waitForEnglishVoice();
   if (playId !== activePlayId) return;
+
+  const preset = options.voicePreset ?? activeVoicePreset;
+  const presetPitch =
+    preset === 'kitty' ? 1.24 : preset === 'fairy' ? 1.15 : preset === 'buddy' ? 0.92 : 1.12;
+  const presetRate =
+    preset === 'kitty' ? 1.04 : preset === 'fairy' ? 0.97 : preset === 'buddy' ? 1.07 : rate;
 
   const synth = window.speechSynthesis;
   const estDuration = estimateSpeechSeconds(text);
@@ -705,8 +746,8 @@ async function speakWithEnglishVoiceEngine(
 
     const utterance = new SpeechSynthesisUtterance(chunks[idx]);
     utterance.lang = englishVoice?.lang || 'en-US';
-    utterance.rate = Math.max(0.92, Math.min(1.04, rate));
-    utterance.pitch = 1.0;
+    utterance.rate = Math.max(0.92, Math.min(1.12, presetRate));
+    utterance.pitch = presetPitch;
     utterance.volume = 1.0;
     if (englishVoice) {
       utterance.voice = englishVoice;
@@ -823,14 +864,20 @@ export async function speakNarration(
     }
   }
 
-  // Reliable reusable HTML5 <audio> path for raw studio WAV (e.g. Safari/iOS if AudioContext was interrupted)
+  // Reliable reusable HTML5 <audio> path using direct HTTP MP3 stream (100% native on Safari/iPad/iPhone!)
   if (raw) {
     const audioEl = getSharedHtmlAudio();
     if (audioEl) {
       try {
-        const blob = new Blob([raw], { type: 'audio/wav' });
-        const url = URL.createObjectURL(blob);
-        activeHtmlAudioUrl = url;
+        const useDirectHttpUrl = clean.length <= 450;
+        let url: string;
+        if (useDirectHttpUrl) {
+          url = buildDirectTtsUrl(clean, options);
+        } else {
+          const blob = new Blob([raw.buffer], { type: raw.mimeType });
+          url = URL.createObjectURL(blob);
+          activeHtmlAudioUrl = url;
+        }
         audioEl.muted = false;
         audioEl.src = url;
         audioEl.load();
@@ -861,7 +908,7 @@ export async function speakNarration(
             if (cb.onAutoplayBlocked) {
               cb.onAutoplayBlocked();
             } else {
-              void speakWithEnglishVoiceEngine(clean, playId, rate, cb);
+              void speakWithEnglishVoiceEngine(clean, playId, rate, cb, options);
             }
           }
         };
@@ -881,8 +928,8 @@ export async function speakNarration(
         if (playId !== activePlayId) return;
         const errName = err instanceof Error ? err.name : '';
         if (errName === 'NotAllowedError' || cb.onAutoplayBlocked) {
-          // On Safari, if we HAVE the real cartoon WAV and autoplay was blocked before a tap,
-          // prompt 1 tap to unlock real studio audio instead of downgrading to robotic system speech!
+          // On Safari, if we HAVE the real cartoon audio and autoplay was blocked before a tap,
+          // prompt 1 tap to unlock real studio audio instead of downgrading to system speech!
           cb.onAutoplayBlocked?.();
           return;
         }
@@ -890,8 +937,8 @@ export async function speakNarration(
     }
   }
 
-  // Only fall back to browser speechSynthesis when studio server audio is genuinely unavailable
-  await speakWithEnglishVoiceEngine(clean, playId, rate, cb);
+  // Only fall back to browser speechSynthesis when completely offline
+  await speakWithEnglishVoiceEngine(clean, playId, rate, cb, options);
 }
 
 export function speakText(
