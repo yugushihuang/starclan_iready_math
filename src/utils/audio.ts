@@ -391,7 +391,7 @@ export function stopSpeaking() {
     activeSourceNode = null;
   }
 
-  if (sharedHtmlAudio) {
+  if (sharedHtmlAudio && sharedHtmlAudio.src !== SILENT_WAV_DATA_URI) {
     try {
       sharedHtmlAudio.onloadedmetadata = null;
       sharedHtmlAudio.onended = null;
@@ -430,9 +430,13 @@ export interface TtsVoiceOptions {
   catId?: string;
   mode?: 'cartoon' | 'question';
   voicePreset?: CartoonVoicePreset;
+  staticAudioUrl?: string;
 }
 
 function buildTtsCacheKey(clean: string, options: TtsVoiceOptions): string {
+  if (options.staticAudioUrl) {
+    return `static::${options.staticAudioUrl}`;
+  }
   const catId = options.catId ?? '';
   const mode = options.mode ?? 'question';
   const preset = options.voicePreset ?? activeVoicePreset;
@@ -582,10 +586,36 @@ async function fetchTtsRawAudio(
   const cachedRaw = rawAudioCache.get(key);
   if (cachedRaw) return cachedRaw;
 
-  if (!isServerTtsAvailable()) return null;
-
   const existing = inFlightFetches.get(key);
   if (existing) return existing;
+
+  // 1. Instant static bundled MP3 path (works 100% natively on Safari, Shared App URL, and offline!)
+  if (options.staticAudioUrl) {
+    const staticUrl = options.staticAudioUrl;
+    const staticPromise = (async (): Promise<CachedRawAudio | null> => {
+      try {
+        const res = await fetch(staticUrl, { credentials: 'same-origin' });
+        if (res.ok) {
+          const buf = await res.arrayBuffer();
+          if (buf && isValidMp3(buf)) {
+            const entry: CachedRawAudio = { buffer: buf, mimeType: 'audio/mpeg' };
+            rawAudioCache.set(key, entry);
+            return entry;
+          }
+        }
+      } catch {
+        // Fall through to server /api/tts if static asset somehow unavailable
+      } finally {
+        inFlightFetches.delete(key);
+      }
+      return null;
+    })();
+    inFlightFetches.set(key, staticPromise);
+    const staticRes = await staticPromise;
+    if (staticRes) return staticRes;
+  }
+
+  if (!isServerTtsAvailable()) return null;
 
   const catId = options.catId ?? '';
   const mode = options.mode ?? 'question';
@@ -672,7 +702,8 @@ async function getDecodedTtsBuffer(
 }
 
 export function prefetchNarration(text: string, options: TtsVoiceOptions = {}) {
-  if (!text.trim() || !isServerTtsAvailable()) return;
+  if (!text.trim()) return;
+  if (!options.staticAudioUrl && !isServerTtsAvailable()) return;
   void getDecodedTtsBuffer(text, options);
 }
 
@@ -864,19 +895,22 @@ export async function speakNarration(
     }
   }
 
-  // Reliable reusable HTML5 <audio> path using direct HTTP MP3 stream (100% native on Safari/iPad/iPhone!)
-  if (raw) {
+  // Reliable reusable HTML5 <audio> path using static MP3 or direct HTTP MP3 stream (100% native on Safari/iPad/iPhone!)
+  if (raw || options.staticAudioUrl) {
     const audioEl = getSharedHtmlAudio();
     if (audioEl) {
       try {
-        const useDirectHttpUrl = clean.length <= 450;
         let url: string;
-        if (useDirectHttpUrl) {
+        if (options.staticAudioUrl) {
+          url = options.staticAudioUrl;
+        } else if (clean.length <= 450) {
           url = buildDirectTtsUrl(clean, options);
-        } else {
+        } else if (raw) {
           const blob = new Blob([raw.buffer], { type: raw.mimeType });
           url = URL.createObjectURL(blob);
           activeHtmlAudioUrl = url;
+        } else {
+          url = buildDirectTtsUrl(clean, options);
         }
         audioEl.muted = false;
         audioEl.src = url;

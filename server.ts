@@ -609,6 +609,13 @@ async function startServer() {
   });
 
   if (process.env.NODE_ENV !== 'production') {
+    app.use(
+      '/assets',
+      express.static(path.resolve(__dirname, 'public/assets'), {
+        maxAge: '1d',
+        acceptRanges: true,
+      }),
+    );
     const { createServer: createViteServer } = await import('vite');
     const hmrDisabled = process.env.DISABLE_HMR === 'true';
     const vite = await createViteServer({

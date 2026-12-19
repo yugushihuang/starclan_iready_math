@@ -85,6 +85,20 @@ export default defineConfig(() => {
                 },
               },
             },
+            {
+              urlPattern: /\/assets\/audio\/.*\.mp3$/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'cartoon-audio-mp3-cache',
+                expiration: {
+                  maxEntries: 240,
+                  maxAgeSeconds: 60 * 60 * 24 * 30,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
           ],
         },
         devOptions: {

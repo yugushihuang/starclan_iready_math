@@ -21,6 +21,10 @@ import {
   ConceptVideoLesson,
   getLessonTotalSeconds,
 } from '../data/videoLessons';
+import {
+  PAW_CHECK_STATIC_AUDIO,
+  SCENE_STATIC_AUDIO,
+} from '../data/staticAudioMap';
 import { SkillId } from '../types';
 import {
   CartoonVoicePreset,
@@ -134,11 +138,15 @@ export function ConceptVideoPlayer({
         'en',
         1.0,
         {},
-        { catId: lesson.mentorCatId, mode: 'cartoon' },
+        {
+          catId: lesson.mentorCatId,
+          mode: 'cartoon',
+          staticAudioUrl: PAW_CHECK_STATIC_AUDIO[skillId]?.q,
+        },
       );
     }, 300);
     return () => window.clearTimeout(t);
-  }, [hasFinished, pawCheckPassed, soundEnabled, lesson.pawCheck.questionEn, lesson.mentorCatId]);
+  }, [hasFinished, pawCheckPassed, soundEnabled, lesson.pawCheck.questionEn, lesson.mentorCatId, skillId]);
 
   // Single authoritative narration effect — zero double-triggers or race conditions
   useEffect(() => {
@@ -182,7 +190,7 @@ export function ConceptVideoPlayer({
           if (actualDuration && Number.isFinite(actualDuration) && actualDuration > 1) {
             setSceneDurationSec(Math.max(4.5, actualDuration));
           }
-          // Gently prefetch ONLY the next scene 2.6s later so upstream TTS stays smoothly paced!
+          // Prefetch the next scene static MP3 so transitions are zero-latency!
           const nextScene = lesson.scenes[sceneIdx + 1];
           if (nextScene) {
             prefetchTimer = window.setTimeout(() => {
@@ -191,9 +199,10 @@ export function ConceptVideoPlayer({
                   catId: lesson.mentorCatId,
                   mode: 'cartoon',
                   voicePreset,
+                  staticAudioUrl: SCENE_STATIC_AUDIO[nextScene.id]?.[voicePreset],
                 });
               }
-            }, 2600);
+            }, 600);
           }
         },
         onEnd: () => {
@@ -210,7 +219,12 @@ export function ConceptVideoPlayer({
           setIsPlaying(false);
         },
       },
-      { catId: lesson.mentorCatId, mode: 'cartoon', voicePreset },
+      {
+        catId: lesson.mentorCatId,
+        mode: 'cartoon',
+        voicePreset,
+        staticAudioUrl: SCENE_STATIC_AUDIO[currentScene.id]?.[voicePreset],
+      },
     );
 
     return () => {
@@ -394,7 +408,11 @@ export function ConceptVideoPlayer({
           'en',
           1.0,
           {},
-          { catId: lesson.mentorCatId, mode: 'cartoon' },
+          {
+            catId: lesson.mentorCatId,
+            mode: 'cartoon',
+            staticAudioUrl: PAW_CHECK_STATIC_AUDIO[skillId]?.cheer,
+          },
         );
       }
     } else {
@@ -406,7 +424,11 @@ export function ConceptVideoPlayer({
           'en',
           1.0,
           {},
-          { catId: lesson.mentorCatId, mode: 'cartoon' },
+          {
+            catId: lesson.mentorCatId,
+            mode: 'cartoon',
+            staticAudioUrl: PAW_CHECK_STATIC_AUDIO[skillId]?.hint,
+          },
         );
       }
     }
